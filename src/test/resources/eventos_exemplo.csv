@@ -1,0 +1,4 @@
+data,municipio,uf,regiao,cod_ibge,tipo,status,desalojados,desabrigados,casas_danificadas,casas_destruidas,valor_habitacao_rs_dez2024
+2015-10-29,Pelotas,RS,Sul,4314407,chuva_intensa,Reconhecido,2623,257,3975,0,6083674.28
+2024-03-21,Pelotas,RS,Sul,4314407,vendaval,Registro,12,0,42,0,912.92
+2020-01-10,"Cidade, com vírgula",MG,Sudeste,3100000,enxurrada,Registro,,5,10,2,0.00

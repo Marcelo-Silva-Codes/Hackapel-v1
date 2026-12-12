@@ -1,0 +1,19 @@
+# Segredos: nunca vão para o git
+.env
+
+# Saída do Maven
+target/
+
+# Planilhas originais: grandes demais para o git; os CSVs gerados a partir delas são versionados
+dados/*.xlsx
+
+# Notas pessoais de contexto
+contexto-hackapel.md
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
