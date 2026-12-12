@@ -1,5 +1,7 @@
 package br.com.hackapel.previsao;
 
+import br.com.hackapel.ia.ExplicacaoService;
+import br.com.hackapel.ia.RespostaExplicacao;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,10 +16,21 @@ public class PrevisaoController {
 
     private final ModeloPrevisao modelo;
     private final ServicoPrevisao servico;
+    private final ExplicacaoService explicacao;
 
-    public PrevisaoController(ModeloPrevisao modelo, ServicoPrevisao servico) {
+    public PrevisaoController(ModeloPrevisao modelo, ServicoPrevisao servico, ExplicacaoService explicacao) {
         this.modelo = modelo;
         this.servico = servico;
+        this.explicacao = explicacao;
+    }
+
+    /**
+     * POST /api/previsao/explicacao: a mesma previsão, mais uma explicação escrita pela IA.
+     * Se a IA falhar, a resposta continua 200 com a previsão e "explicacao": null.
+     */
+    @PostMapping("/explicacao")
+    public RespostaExplicacao explicar(@Valid @RequestBody PedidoPrevisao pedido) {
+        return explicacao.explicar(pedido);
     }
 
     /**
