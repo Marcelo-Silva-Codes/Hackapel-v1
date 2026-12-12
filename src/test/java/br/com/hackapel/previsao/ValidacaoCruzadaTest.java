@@ -37,6 +37,12 @@ class ValidacaoCruzadaTest {
     }
 
     @Test
+    void faixaDe10a90CobreCercaDe80PorCento() {
+        var r = ValidacaoCruzada.validar(eventos, montador, 5, 42);
+        assertThat(r.coberturaFaixa()).isBetween(0.70, 0.90);
+    }
+
+    @Test
     void previsaoPerfeitaTemErroZeroER2Um() {
         double[] realLog = {Math.log1p(10), Math.log1p(100), Math.log1p(1000)};
         MetricasValidacao m = ValidacaoCruzada.metricas(realLog, realLog.clone());

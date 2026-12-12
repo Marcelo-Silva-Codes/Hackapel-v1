@@ -1,5 +1,6 @@
 package br.com.hackapel.previsao;
 
+import br.com.hackapel.dados.Estatistica;
 import br.com.hackapel.dados.Evento;
 import br.com.hackapel.dados.LeitorEventos;
 import org.slf4j.Logger;
@@ -33,6 +34,8 @@ public class ModeloPrevisao {
     private final MontadorEntradas montador = new MontadorEntradas();
     private final ModeloLinear modelo;
     private final ValidacaoCruzada.Resultado validacao;
+    private final double quantil10Log;
+    private final double quantil90Log;
 
     public ModeloPrevisao(LeitorEventos leitor) {
         this.eventos = leitor.todos();
@@ -41,11 +44,30 @@ public class ModeloPrevisao {
         this.validacao = ValidacaoCruzada.validar(eventos, montador, PARTES, SEMENTE);
         this.modelo = treinarComTodos();
 
-        log.info("Modelo treinado com {} eventos em {} ms. Validação {}-fold: R² log = {}, erro relativo mediano = {} (mediana: {})",
+        // Quantis da faixa das previsões novas: vêm dos erros da validação (eventos fora do treino),
+        // que representam bem o erro que o modelo comete num evento que nunca viu.
+        this.quantil10Log = Estatistica.quantil(validacao.residuosLog(), Faixa.QUANTIL_INFERIOR);
+        this.quantil90Log = Estatistica.quantil(validacao.residuosLog(), Faixa.QUANTIL_SUPERIOR);
+
+        log.info("Modelo treinado com {} eventos em {} ms. Validação {}-fold: R² log = {}, erro relativo mediano = {} (mediana: {}), cobertura da faixa = {}",
                 eventos.size(), System.currentTimeMillis() - inicio, PARTES,
                 String.format("%.3f", validacao.modelo().r2Log()),
                 String.format("%.1f%%", 100 * validacao.modelo().erroRelativoMediano()),
-                String.format("%.1f%%", 100 * validacao.chuteMediana().erroRelativoMediano()));
+                String.format("%.1f%%", 100 * validacao.chuteMediana().erroRelativoMediano()),
+                String.format("%.1f%%", 100 * validacao.coberturaFaixa()));
+    }
+
+    /** Previsão com faixa para um vetor de entradas já montado. */
+    public Faixa prever(double[] entradas) {
+        return Faixa.de(modelo.prever(entradas), quantil10Log, quantil90Log);
+    }
+
+    public double quantil10Log() {
+        return quantil10Log;
+    }
+
+    public double quantil90Log() {
+        return quantil90Log;
     }
 
     private ModeloLinear treinarComTodos() {

@@ -21,8 +21,11 @@ import java.util.Random;
  * Por que não medir no próprio treino? O modelo se ajusta aos dados que viu, então o erro
  * no treino sai otimista. Testar em dados de fora simula um evento novo de verdade.
  *
- * Também calcula o "chute da mediana" (prever sempre a mediana de casas do treino) como base
- * de comparação: se o modelo não ganhar dele, não está servindo para nada.
+ * Também calcula:
+ *   - o "chute da mediana" (prever sempre a mediana de casas do treino), como base de comparação:
+ *     se o modelo não ganhar dele, não está servindo para nada;
+ *   - a cobertura da faixa: em quantos % dos eventos de fora o valor real caiu dentro da
+ *     faixa [mínimo, máximo] prevista para ele.
  */
 public final class ValidacaoCruzada {
 
@@ -30,14 +33,17 @@ public final class ValidacaoCruzada {
     }
 
     /**
-     * @param residuosLog real - previsto, em log(1+casas), de cada evento fora do treino.
-     *                    São usados na Etapa 3 para montar a faixa mínima e máxima.
+     * @param coberturaFaixa fração (0 a 1) dos eventos cujo valor real caiu dentro da faixa
+     *                       prevista; o esperado é perto de 0,80 (de 10% a 90%)
+     * @param residuosLog    real - previsto, em log(1+casas), de cada evento fora do treino.
+     *                       São usados para montar a faixa das previsões novas.
      */
     public record Resultado(
             int partes,
             long semente,
             MetricasValidacao modelo,
             MetricasValidacao chuteMediana,
+            double coberturaFaixa,
             double[] residuosLog) {
     }
 
@@ -61,6 +67,7 @@ public final class ValidacaoCruzada {
 
         double[] previstoLogModelo = new double[n];
         double[] previstoLogMediana = new double[n];
+        int dentroDaFaixa = 0;
 
         // 2 e 3. O evento na posição p do embaralhamento vai para o grupo p % partes.
         for (int grupo = 0; grupo < partes; grupo++) {
@@ -84,9 +91,23 @@ public final class ValidacaoCruzada {
             // A mediana também é calculada só com o treino, para a comparação ser justa.
             double medianaLog = Math.log1p(Estatistica.mediana(casasTreino));
 
+            // Quantis da faixa calculados SEM o grupo de teste: usamos os erros do modelo deste
+            // grupo nos próprios eventos de treino. Assim a conferência da faixa também é honesta.
+            // (Erros no treino tendem a ser um pouco menores, então a cobertura pode sair um
+            // pouco abaixo de 80%: a conferência fica mais exigente, não mais fácil.)
+            double[] residuosTreino = new double[treino.size()];
+            for (int j = 0; j < treino.size(); j++) {
+                residuosTreino[j] = yTreino[j] - modelo.prever(xTreino[j]);
+            }
+            double q10 = Estatistica.quantil(residuosTreino, Faixa.QUANTIL_INFERIOR);
+            double q90 = Estatistica.quantil(residuosTreino, Faixa.QUANTIL_SUPERIOR);
+
             for (int i : teste) {
                 previstoLogModelo[i] = modelo.prever(x[i]);
                 previstoLogMediana[i] = medianaLog;
+                if (Faixa.de(previstoLogModelo[i], q10, q90).contem(eventos.get(i).casas())) {
+                    dentroDaFaixa++;
+                }
             }
         }
 
@@ -98,6 +119,7 @@ public final class ValidacaoCruzada {
         return new Resultado(partes, semente,
                 metricas(yLog, previstoLogModelo),
                 metricas(yLog, previstoLogMediana),
+                (double) dentroDaFaixa / n,
                 residuos);
     }
 
