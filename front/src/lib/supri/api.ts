@@ -24,8 +24,12 @@ import {
 } from "./dominio";
 import { extrairItensLocais } from "./nota-local";
 
-const API_BASE = (
+const API_PREVISAO = (
   (import.meta.env["VITE_API_URL"] as string | undefined) ?? "http://localhost:8080/api"
+).replace(/\/$/, "");
+
+const API_ESTOQUE = (
+  (import.meta.env["VITE_ESTOQUE_URL"] as string | undefined) ?? "http://localhost:8081/api"
 ).replace(/\/$/, "");
 
 /** Erro devolvido pela API, com mensagem pronta para mostrar ao usuário. */
@@ -38,9 +42,10 @@ export function mensagemDeErro(e: unknown): string {
 
 // ---- chamada HTTP ------------------------------------------------------------------
 async function chamar(caminho: string, init?: RequestInit, tempoMs = 8000): Promise<unknown> {
+  const base = caminho.startsWith("/previsao/") ? API_PREVISAO : API_ESTOQUE;
   let resp: Response;
   try {
-    resp = await fetch(`${API_BASE}${caminho}`, { ...init, signal: AbortSignal.timeout(tempoMs) });
+    resp = await fetch(`${base}${caminho}`, { ...init, signal: AbortSignal.timeout(tempoMs) });
   } catch {
     throw new ApiIndisponivel();
   }
@@ -264,6 +269,26 @@ export function movimentarMaterial(id: string, deltaQuantidade: number): Promise
       await movimentarRemoto(id, deltaQuantidade);
     },
     () => movimentarLocal(id, deltaQuantidade),
+  );
+}
+
+/**
+ * Define o saldo exato do material. A API só movimenta por diferença, então o
+ * saldo atual é lido antes e a diferença até o valor pedido é enviada.
+ */
+export function definirSaldoMaterial(id: string, quantidade: number): Promise<void> {
+  const saldo = Math.max(0, quantidade);
+  return comFallback(
+    async () => {
+      const atual = (await materiaisRemotos()).find((m) => m.id === id);
+      if (!atual) throw new ApiErro("Material não encontrado.");
+      const delta = saldo - atual.quantidadeAtual;
+      if (delta !== 0) await movimentarRemoto(id, delta);
+    },
+    () => {
+      if (!materiaisLocais.some((m) => m.id === id)) throw new ApiErro("Material não encontrado.");
+      materiaisLocais = materiaisLocais.map((m) => (m.id === id ? { ...m, quantidadeAtual: saldo } : m));
+    },
   );
 }
 

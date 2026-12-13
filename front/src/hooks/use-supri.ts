@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import {
   confirmarNota,
+  definirSaldoMaterial,
   listarAvisosAbertos,
   listarMateriais,
   mensagemDeErro,
@@ -79,6 +80,17 @@ export const useMovimentar = () =>
     (queryClient, { id, delta }) => {
       queryClient.setQueryData(materiaisQuery.queryKey, (lista) =>
         lista?.map((m) => (m.id === id ? { ...m, quantidadeAtual: saldoAposAjuste(m.quantidadeAtual, delta) } : m)),
+      );
+    },
+  );
+/** Saldo digitado no ajuste rápido: substitui o saldo do material pelo valor exato. */
+export const useDefinirSaldo = () =>
+  useAlteracao(
+    ({ id, quantidade }: { id: string; quantidade: number }) => definirSaldoMaterial(id, quantidade),
+    undefined,
+    (queryClient, { id, quantidade }) => {
+      queryClient.setQueryData(materiaisQuery.queryKey, (lista) =>
+        lista?.map((m) => (m.id === id ? { ...m, quantidadeAtual: Math.max(0, quantidade) } : m)),
       );
     },
   );

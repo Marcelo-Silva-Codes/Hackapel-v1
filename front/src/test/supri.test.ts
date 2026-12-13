@@ -7,10 +7,12 @@ import {
   NIVEIS,
   cruzarPrevisaoComEstoque,
   estoqueBaixo,
+  filtrarEOrdenarEstoque,
   interpretarPrevisao,
   montarPedidoPrevisao,
   normalizarNome,
   previsaoLocal,
+  quantidadeDigitada,
   saldoAposAjuste,
 } from "@/lib/supri/dominio";
 import { itensDeTabela, itensDeTexto, itensDeXml } from "@/lib/supri/nota-local";
@@ -83,6 +85,65 @@ describe("ajuste rápido de estoque", () => {
     expect(saldoAposAjuste(5, -1)).toBe(4);
     expect(saldoAposAjuste(0, -1)).toBe(0);
   });
+
+  it("o número digitado vira o saldo exato (substitui, não soma) e reavalia o mínimo", () => {
+    const m = { quantidadeAtual: 120, estoqueMinimo: 50 };
+    expect(estoqueBaixo(m)).toBe(false);
+    const saldo = quantidadeDigitada("20");
+    expect(saldo).toBe(20);
+    expect(estoqueBaixo({ ...m, quantidadeAtual: saldo ?? -1 })).toBe(true);
+    expect(quantidadeDigitada("1000")).toBe(1000);
+    expect(quantidadeDigitada("0")).toBe(0);
+  });
+
+  it("bloqueia saldo digitado negativo, quebrado ou que não é número", () => {
+    for (const texto of ["", "-5", "2,5", "1.5", "abc"])
+      expect(quantidadeDigitada(texto)).toBeNull();
+  });
+});
+
+describe("busca e ordenação do estoque", () => {
+  const mat = (id: string, nome: string, quantidadeAtual: number) => ({
+    id,
+    nome,
+    unidade: "UN",
+    quantidadeAtual,
+    estoqueMinimo: 0,
+  });
+  const estoque = [
+    mat("1", "COLCHAO", 120),
+    mat("2", "AGUA_MINERAL", 500),
+    mat("3", "LENCOL", 40),
+    mat("4", "Lanterna", 500),
+  ];
+  const ids = (lista: { id: string }[]) => lista.map((m) => m.id);
+
+  it("filtra pelo nome ignorando maiúsculas e acentos", () => {
+    expect(ids(filtrarEOrdenarEstoque(estoque, "colchao"))).toEqual(["1"]);
+    expect(ids(filtrarEOrdenarEstoque(estoque, "  COLCHÃO "))).toEqual(["1"]);
+    expect(ids(filtrarEOrdenarEstoque(estoque, "agua"))).toEqual(["2"]);
+    expect(ids(filtrarEOrdenarEstoque(estoque, "l"))).toEqual(["1", "2", "3", "4"]);
+    expect(ids(filtrarEOrdenarEstoque(estoque, "xyz"))).toEqual([]);
+  });
+
+  it("sem ordem escolhida mantém a ordem do cadastro", () => {
+    expect(ids(filtrarEOrdenarEstoque(estoque, ""))).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("ordena de A a Z e de Z a A pelo nome", () => {
+    expect(ids(filtrarEOrdenarEstoque(estoque, "", "az"))).toEqual(["2", "1", "4", "3"]);
+    expect(ids(filtrarEOrdenarEstoque(estoque, "", "za"))).toEqual(["3", "4", "1", "2"]);
+  });
+
+  it("ordena pela quantidade atual, da maior para a menor e da menor para a maior", () => {
+    expect(ids(filtrarEOrdenarEstoque(estoque, "", "maior"))).toEqual(["2", "4", "1", "3"]);
+    expect(ids(filtrarEOrdenarEstoque(estoque, "", "menor"))).toEqual(["3", "1", "2", "4"]);
+  });
+
+  it("ordena junto com a busca", () => {
+    expect(ids(filtrarEOrdenarEstoque(estoque, "l", "menor").slice(0, 2))).toEqual(["3", "1"]);
+    expect(ids(filtrarEOrdenarEstoque(estoque, "lan", "maior"))).toEqual(["4"]);
+  });
 });
 
 describe("compra feita em um aviso", () => {
@@ -140,7 +201,11 @@ describe("pedido da previsão antecipada", () => {
 
 describe("leitura local da nota fiscal", () => {
   it("lê CSV com ponto e vírgula, ignorando cabeçalho e linhas vazias", () => {
-    expect(itensDeTexto("Descrição;Quantidade;Unidade\n\ncolchao;40;UN\nagua_sanitaria_2l;1.233,5;GAL\n")).toEqual([
+    expect(
+      itensDeTexto(
+        "Descrição;Quantidade;Unidade\n\ncolchao;40;UN\nagua_sanitaria_2l;1.233,5;GAL\n",
+      ),
+    ).toEqual([
       { nome: "colchao", quantidade: 40, unidade: "UN" },
       { nome: "agua_sanitaria_2l", quantidade: 1233.5, unidade: "GAL" },
     ]);
@@ -151,12 +216,17 @@ describe("leitura local da nota fiscal", () => {
       { nome: "esponja", quantidade: 465, unidade: "PAC" },
       { nome: "bota_borracha", quantidade: 24, unidade: "PAR" },
     ]);
-    expect(itensDeTexto("cobertor\t12\tUN")).toEqual([{ nome: "cobertor", quantidade: 12, unidade: "UN" }]);
-    expect(itensDeTexto("001|Arroz 5kg|KG|30|12,50")).toEqual([{ nome: "Arroz 5kg", quantidade: 30, unidade: "KG" }]);
+    expect(itensDeTexto("cobertor\t12\tUN")).toEqual([
+      { nome: "cobertor", quantidade: 12, unidade: "UN" },
+    ]);
+    expect(itensDeTexto("001|Arroz 5kg|KG|30|12,50")).toEqual([
+      { nome: "Arroz 5kg", quantidade: 30, unidade: "KG" },
+    ]);
   });
 
   it("lê TXT com colunas alinhadas por espaços", () => {
-    const txt = "== amarelo: 2480 casas\nmaterial          quantidade unidade\n--------          ---------- -------\ncolchao                   40 UN\nlanche                   326 UN por dia\ngas_glp_13kg              24 UN";
+    const txt =
+      "== amarelo: 2480 casas\nmaterial          quantidade unidade\n--------          ---------- -------\ncolchao                   40 UN\nlanche                   326 UN por dia\ngas_glp_13kg              24 UN";
     expect(itensDeTexto(txt)).toEqual([
       { nome: "colchao", quantidade: 40, unidade: "UN" },
       { nome: "lanche", quantidade: 326, unidade: "UN por dia" },
@@ -184,9 +254,9 @@ describe("leitura local da nota fiscal", () => {
       { nome: "COBERTOR", quantidade: 10, unidade: "UN" },
       { nome: "FRALDA", quantidade: 3, unidade: "PAC" },
     ]);
-    expect(itensDeXml('<nota><item descricao="Lençol" quantidade="7" unidade="UN"/></nota>')).toEqual([
-      { nome: "Lençol", quantidade: 7, unidade: "UN" },
-    ]);
+    expect(
+      itensDeXml('<nota><item descricao="Lençol" quantidade="7" unidade="UN"/></nota>'),
+    ).toEqual([{ nome: "Lençol", quantidade: 7, unidade: "UN" }]);
   });
 
   it("não devolve nada quando o arquivo não tem itens", () => {

@@ -30,7 +30,8 @@ export const NIVEL_PADRAO: NivelResposta = {
   pessoas: 159,
 };
 
-export const rotuloCompleto = (nivel: NivelResposta): string => `${nivel.rotulo} (${nivel.descricao})`;
+export const rotuloCompleto = (nivel: NivelResposta): string =>
+  `${nivel.rotulo} (${nivel.descricao})`;
 
 /** O que o gestor informa no formulário antes de calcular a previsão. */
 export interface ConsultaPrevisao {
@@ -95,7 +96,13 @@ export const CATALOGO: readonly MaterialCatalogo[] = [
   m("lencol", "Lençol", "UN", 1394, 3293, 6001, 21442),
 ];
 
-const INDICE_NIVEL: Record<NivelId, number> = { verde: -1, amarelo: 0, laranja: 1, vermelho: 2, roxo: 3 };
+const INDICE_NIVEL: Record<NivelId, number> = {
+  verde: -1,
+  amarelo: 0,
+  laranja: 1,
+  vermelho: 2,
+  roxo: 3,
+};
 
 const CATALOGO_POR_NOME = new Map(CATALOGO.map((mat) => [normalizarNome(mat.chave), mat]));
 
@@ -130,6 +137,65 @@ export const saldoAposAjuste = (quantidadeAtual: number, delta: number): number 
   Math.max(0, quantidadeAtual + delta);
 
 /**
+ * Saldo digitado no ajuste rápido: passa a ser o saldo exato do material
+ * (substitui, não soma). Só vale um número inteiro a partir de 0.
+ */
+export function quantidadeDigitada(texto: string): number | null {
+  const limpo = texto.trim();
+  if (!/^\d+$/.test(limpo)) return null;
+  const valor = Number(limpo);
+  return Number.isSafeInteger(valor) ? valor : null;
+}
+
+/** Texto para busca: sem acentos, sem diferença de maiúsculas e sem espaços nas pontas. */
+export const textoDeBusca = (texto: string): string =>
+  texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+export const ORDENS_ESTOQUE = [
+  { id: "az", rotulo: "A - Z" },
+  { id: "za", rotulo: "Z - A" },
+  { id: "maior", rotulo: "Maior quantidade" },
+  { id: "menor", rotulo: "Menor quantidade" },
+] as const;
+
+export type OrdemEstoque = (typeof ORDENS_ESTOQUE)[number]["id"];
+
+export const ehOrdemEstoque = (v: unknown): v is OrdemEstoque =>
+  ORDENS_ESTOQUE.some((o) => o.id === v);
+
+/**
+ * Linhas da tabela de estoque: filtra pelo nome do material (como aparece na
+ * tela) e ordena. Sem ordem escolhida, mantém a ordem do cadastro.
+ */
+export function filtrarEOrdenarEstoque<T extends Material>(
+  materiais: readonly T[],
+  busca: string,
+  ordem?: OrdemEstoque,
+): T[] {
+  const termo = textoDeBusca(busca);
+  const nome = (m: T) => rotuloMaterial(m.nome);
+  const lista = materiais.filter(
+    (m) =>
+      termo === "" || textoDeBusca(nome(m)).includes(termo) || textoDeBusca(m.nome).includes(termo),
+  );
+  if (!ordem) return lista;
+  const porNome = (a: T, b: T) => nome(a).localeCompare(nome(b), "pt-BR", { sensitivity: "base" });
+  return lista.sort((a, b) => {
+    if (ordem === "az") return porNome(a, b);
+    if (ordem === "za") return porNome(b, a);
+    const diferenca =
+      ordem === "maior"
+        ? b.quantidadeAtual - a.quantidadeAtual
+        : a.quantidadeAtual - b.quantidadeAtual;
+    return diferenca || porNome(a, b);
+  });
+}
+
+/**
  * Saldo depois de uma compra feita: soma a quantidade sugerida no aviso e, se o
  * material estava no mínimo ou abaixo, garante que termine acima do mínimo.
  */
@@ -149,7 +215,9 @@ export function aplicarCompra<T extends Material>(
 ): T[] {
   const chave = normalizarNome(materialNome);
   return materiais.map((m) =>
-    normalizarNome(m.nome) === chave ? { ...m, quantidadeAtual: saldoAposCompra(m, quantidadeSugerida) } : m,
+    normalizarNome(m.nome) === chave
+      ? { ...m, quantidadeAtual: saldoAposCompra(m, quantidadeSugerida) }
+      : m,
   );
 }
 
@@ -168,10 +236,18 @@ export function aplicarEntradaNota(
     const entrada = Math.max(0, item.quantidade);
     if (lista.some((m) => normalizarNome(m.nome) === chave)) {
       lista = lista.map((m) =>
-        normalizarNome(m.nome) === chave ? { ...m, quantidadeAtual: m.quantidadeAtual + entrada } : m,
+        normalizarNome(m.nome) === chave
+          ? { ...m, quantidadeAtual: m.quantidadeAtual + entrada }
+          : m,
       );
     } else {
-      lista.push({ id: novoId(chave), nome: chave, unidade: item.unidade.trim(), quantidadeAtual: entrada, estoqueMinimo: 0 });
+      lista.push({
+        id: novoId(chave),
+        nome: chave,
+        unidade: item.unidade.trim(),
+        quantidadeAtual: entrada,
+        estoqueMinimo: 0,
+      });
     }
   }
   return lista;
@@ -221,11 +297,19 @@ export const ehRegistro = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 export function comoNumero(v: unknown): number | null {
-  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.replace(",", ".")) : NaN;
+  const n =
+    typeof v === "number"
+      ? v
+      : typeof v === "string" && v.trim() !== ""
+        ? Number(v.replace(",", "."))
+        : NaN;
   return Number.isFinite(n) ? n : null;
 }
 
-export function primeiroTexto(r: Record<string, unknown>, chaves: readonly string[]): string | null {
+export function primeiroTexto(
+  r: Record<string, unknown>,
+  chaves: readonly string[],
+): string | null {
   for (const c of chaves) {
     const v = r[c];
     if (typeof v === "string" && v.trim() !== "") return v;
@@ -233,7 +317,10 @@ export function primeiroTexto(r: Record<string, unknown>, chaves: readonly strin
   return null;
 }
 
-export function primeiroNumero(r: Record<string, unknown>, chaves: readonly string[]): number | null {
+export function primeiroNumero(
+  r: Record<string, unknown>,
+  chaves: readonly string[],
+): number | null {
   for (const c of chaves) {
     const n = comoNumero(r[c]);
     if (n !== null) return n;
