@@ -45,11 +45,11 @@ Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rod
 ## Lista de compras por nível de severidade (o que o sistema entrega no fim)
 
 - `POST /api/previsao/antecipada` com `{"tipo":"enchente","data":"AAAA-MM-DD","avisoInmet":"laranja"}`. Só enchente em Pelotas.
-- Devolve os 5 níveis (verde, amarelo, laranja, vermelho, roxo); `nivelMaisProvavel` = o aviso informado. Cada nível = um cenário do mapa (`enchente.niveis` no `application.yml`), com casas exatas.
+- Devolve a previsão pela água e os 5 níveis (verde, amarelo, laranja, vermelho, roxo); `nivelMaisProvavel` = o aviso informado ou o nível equivalente à previsão, se for mais grave. Cada nível = um cenário do mapa (`enchente.niveis` no `application.yml`), com casas exatas.
 - Cada nível tem duas listas:
   - `abrigo`: compras de Pelotas 2024 × (casas ÷ 10.680). Só materiais com `codigo` no `application.yml` (a lona ficou de fora). Colchão e lanche usam `por-pessoa` (necessidade: 1 colchão e 2 lanches/dia por pessoa no abrigo); o lanche tem `por-dia` (× 15 dias).
   - `familiasAtingidas`: famílias atingidas (8.000 em 2024 × casas ÷ 10.680) × regra de cada item em `enchente.familias.itens`: Portaria SDS-PE 2976/2025 (cesta, kit de higiene e 20 L de água por família a cada 15 dias, kit de limpeza por casa, 2 lençóis por pessoa fora de casa) cobertor e travesseiro = 1 por pessoa fora de casa; fralda (`por-bebe`) = bebês de 0 a 2 anos (3,04%, Censo 2022) × 6 por dia × 15 dias ÷ 30 por pacote. A regra `taxa-rs` (mediana das compras de prefeituras do RS em `dados/gerados/taxas_enchente.csv`, gerado por `scripts/calcular_taxas_enchente.py`; água em litros; P25/P75) não é usada hoje, só fica como opção e conferência.
-- O `nivelSaoGoncaloM` informado pode subir o `nivelMaisProvavel` (cortes em `enchente.regua-sao-goncalo`; 2,50 e 3,50 m são provisórios; o motivo vai só para o log). A resposta traz só números: sem `descricao` nem `fontes` (as fontes ficam em comentário no `application.yml`).
+- **Previsão principal (`previsao` na resposta)**: `enchente/PrevisaoPelaAgua.java`. Nível do São Gonçalo/Lagoa → casas por uma reta entre o nível sem casas e o pico de 2024 (10.680 casas), com faixa pelos picos publicados; chuva → dias de atendimento (15 até 50 mm, +5 a cada 50 mm). Casas → pessoas → as mesmas listas dos níveis. Config em `enchente.previsao-agua`. Se a previsão equivaler a um nível mais grave que o aviso, o `nivelMaisProvavel` sobe. O XGBoost (`antes/`) NÃO é usado: testado para Pelotas, dava ~100 casas e menos casas com mais chuva (ver `docs/sistema.md`, seção 4).
 - Código em `enchente/PlanoAntecipadoService.java`.
 
 ## Plano de resposta a enchente em Pelotas (cenários do mapa)

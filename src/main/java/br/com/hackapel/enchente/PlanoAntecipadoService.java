@@ -18,10 +18,11 @@ import java.util.stream.Collectors;
 /**
  * Lista de compras ANTECIPADA para enchente em Pelotas, por nível de severidade.
  *
- * O gestor informa o nível previsto (ex.: laranja). O sistema devolve os 5 níveis; o informado é o
- * "nivelMaisProvavel" (ou um mais grave, se a régua do São Gonçalo informada indicar isso). Cada
- * nível corresponde a um cenário do mapa de cotas, que dá o número EXATO de casas na área alagada.
- * Com as casas, duas listas:
+ * PREVISÃO PRINCIPAL ("previsao"): o nível previsto do São Gonçalo/Lagoa vira casas atingidas
+ * (PrevisaoPelaAgua), as casas viram pessoas e as pessoas viram as listas de compra; a chuva define os
+ * dias de atendimento. Cada centímetro de água e cada milímetro de chuva mudam o resultado.
+ * Os 5 níveis (cenários do mapa de cotas, com o número EXATO de casas) vêm junto para comparar.
+ * Com as casas (da previsão ou de um nível), duas listas:
  *
  *   abrigo            = compras de Pelotas em 2024 × (casas do nível ÷ 10.680 casas de 2024);
  *                       colchão = 1 por pessoa no abrigo; lanche = 2 por pessoa por dia × dias.
@@ -55,8 +56,12 @@ public class PlanoAntecipadoService {
     private final Map<String, TaxasEnchente.Taxa> taxas;
     private final Map<String, DadosEnchente.Cenario> cenarios;
 
-    public PlanoAntecipadoService(EnchentePropriedades config, TaxasEnchente taxas, DadosEnchente dados) {
+    private final PrevisaoPelaAgua previsaoAgua;
+
+    public PlanoAntecipadoService(EnchentePropriedades config, TaxasEnchente taxas, DadosEnchente dados,
+                                  PrevisaoPelaAgua previsaoAgua) {
         this.config = config;
+        this.previsaoAgua = previsaoAgua;
         this.taxas = taxas.taxas().stream()
                 .collect(Collectors.toMap(TaxasEnchente.Taxa::material, Function.identity()));
         this.cenarios = dados.cenarios().stream()
@@ -74,42 +79,71 @@ public class PlanoAntecipadoService {
                 .orElseThrow(() -> new PedidoInvalidoException("avisoInmet", "Aviso desconhecido: '"
                         + pedido.avisoInmet() + "'.", config.niveis().stream().map(EnchentePropriedades.Nivel::cor).toList()));
 
-        List<RespostaAntecipada.Nivel> niveis = config.niveis().stream().map(this::montarNivel).toList();
+        // Chuva prevista -> dias de atendimento (vale para a previsão e para os 5 cenários).
+        int dias = previsaoAgua.dias(pedido.chuvaPrevistaMm());
+        List<RespostaAntecipada.Nivel> niveis = config.niveis().stream().map(n -> montarNivel(n, dias)).toList();
 
-        // O aviso do INMET mede chuva; em Pelotas quem alaga é a água do São Gonçalo e da Lagoa. Se a
-        // régua informada indicar um nível MAIS GRAVE que o aviso, a lista principal sobe para ele
-        // (na dúvida, sobra). Nunca desce: o gestor pode ter motivo para marcar um aviso mais alto.
-        int pelaRegua = nivelPelaRegua(pedido.nivelSaoGoncaloM());
-        int maisProvavel = Math.max(escolhido.nivel(), pelaRegua);
-        if (pelaRegua > escolhido.nivel()) {
-            // A resposta só traz o número; o motivo fica no log do servidor, para conferência.
-            log.info(String.format(PT_BR, "São Gonçalo a %.2f m indica o nível %d, mais grave que o aviso %s: "
-                    + "nivelMaisProvavel elevado para %d.", pedido.nivelSaoGoncaloM(), pelaRegua, aviso, pelaRegua));
+        // PREVISÃO PRINCIPAL: nível da água -> casas atingidas -> pessoas -> compras. Sem nível de água
+        // informado, usa as casas do cenário do aviso.
+        PrevisaoPelaAgua.Estimativa est = previsaoAgua.estimar(pedido.nivelSaoGoncaloM(), pedido.nivelLagoaM());
+        RespostaAntecipada.Previsao previsao = est != null
+                ? montarPrevisao(est.base(), est.nivelAguaM(), est.casas(), est.casasMin(), est.casasMax(), dias)
+                : montarPrevisao("aviso", null, casasDoNivel(escolhido), casasDoNivel(escolhido),
+                        casasDoNivel(escolhido), dias);
+
+        // O aviso do INMET mede chuva; em Pelotas quem alaga é a água. Se a previsão pela água indicar um
+        // nível MAIS GRAVE que o aviso, o nível mais provável sobe (na dúvida, sobra). Nunca desce.
+        int maisProvavel = Math.max(escolhido.nivel(), est != null ? previsao.nivelEquivalente() : 0);
+        if (maisProvavel > escolhido.nivel()) {
+            log.info(String.format(PT_BR, "Nível da água (%s a %.2f m) prevê %d casas, equivalente ao nível %d: "
+                    + "mais grave que o aviso %s.", est.base(), est.nivelAguaM(), est.casas(), maisProvavel, aviso));
         }
-        // Lagoa e chuva continuam só registradas: ainda não há corte oficial que ligue esses números às casas.
         return new RespostaAntecipada(MUNICIPIO, TIPO, pedido.data(), aviso, pedido.nivelSaoGoncaloM(),
-                pedido.nivelLagoaM(), pedido.chuvaPrevistaMm(), maisProvavel, niveis);
+                pedido.nivelLagoaM(), pedido.chuvaPrevistaMm(), maisProvavel, previsao, niveis);
     }
 
-    /**
-     * Nível (1 a 5) indicado pela régua do São Gonçalo: começa em 1 e sobe um a cada corte atingido.
-     * 0 = régua não informada (não influencia).
-     */
-    int nivelPelaRegua(Double metros) {
-        if (metros == null) {
-            return 0;
+    private int casasDoNivel(EnchentePropriedades.Nivel n) {
+        DadosEnchente.Cenario c = n.cenario() == null || n.cenario().isBlank() ? null : cenarios.get(n.cenario());
+        return c == null ? 0 : c.casas();
+    }
+
+    /** Nível do mapa (1 a 5) com número de casas mais próximo do previsto. */
+    int nivelEquivalente(int casas) {
+        EnchentePropriedades.Nivel maisPerto = config.niveis().get(0);
+        for (EnchentePropriedades.Nivel n : config.niveis()) {
+            if (Math.abs(casasDoNivel(n) - casas) < Math.abs(casasDoNivel(maisPerto) - casas)) {
+                maisPerto = n;
+            }
         }
-        BigDecimal m = BigDecimal.valueOf(metros);
-        long atingidos = config.reguaSaoGoncalo().cortes().stream().filter(c -> m.compareTo(c) >= 0).count();
-        return (int) Math.min(1 + atingidos, config.niveis().size());
+        return maisPerto.nivel();
     }
 
-    RespostaAntecipada.Nivel montarNivel(EnchentePropriedades.Nivel n) {
+    RespostaAntecipada.Previsao montarPrevisao(String base, Double nivelAguaM, int casas, int casasMin,
+                                               int casasMax, int dias) {
+        Listas l = listasPara(casas, dias);
+        long pessoas = quantidade(casas, config.familias().moradoresPorDomicilio());
+        return new RespostaAntecipada.Previsao(base, nivelAguaM, casas, casasMin, casasMax, pessoas,
+                l.pessoasAbrigo(), l.familias(), l.foraDeCasa(), dias, nivelEquivalente(casas),
+                l.abrigo(), l.familiasAtingidas());
+    }
+
+    RespostaAntecipada.Nivel montarNivel(EnchentePropriedades.Nivel n, int dias) {
         DadosEnchente.Cenario cenario = n.cenario() == null || n.cenario().isBlank() ? null : cenarios.get(n.cenario());
         if (n.cenario() != null && !n.cenario().isBlank() && cenario == null) {
             throw new IllegalStateException("Nível " + n.nivel() + " aponta para um cenário que não existe: " + n.cenario());
         }
         int casas = cenario == null ? 0 : cenario.casas();
+        Listas l = listasPara(casas, dias);
+        return new RespostaAntecipada.Nivel(n.nivel(), n.cor(), n.nome(), cenario == null ? null : cenario.nome(), casas,
+                l.pessoasAbrigo(), l.abrigo(), l.familiasAtingidas());
+    }
+
+    /** Pessoas e as duas listas de compra para um número de casas atingidas e de dias de atendimento. */
+    record Listas(long pessoasAbrigo, long familias, long foraDeCasa, RespostaAntecipada.Lista abrigo,
+                  RespostaAntecipada.Lista familiasAtingidas) {
+    }
+
+    Listas listasPara(int casas, int dias) {
         EnchentePropriedades.Referencia ref = config.referencia();
         EnchentePropriedades.Familias fam = config.familias();
 
@@ -119,7 +153,6 @@ public class PlanoAntecipadoService {
         long foraDeCasa = ServicoEnchente.escalar(ref.pessoasForaDeCasa(), casas, ref.casas());
 
         // Duração: com 15 dias e entrega a cada 15 dias = 1 entrega; com 30 dias seriam 2.
-        int dias = fam.dias();
         long entregas = Math.ceilDiv(dias, fam.intervaloEntregaDias());
         // Frações de até 4 pessoas por família: com 2,48 moradores por domicílio, 1 fração.
         long fracoes = fam.moradoresPorDomicilio().divide(PESSOAS_POR_FRACAO, 0, RoundingMode.CEILING).longValueExact();
@@ -149,8 +182,7 @@ public class PlanoAntecipadoService {
             }
         }
 
-        return new RespostaAntecipada.Nivel(n.nivel(), n.cor(), n.nome(), cenario == null ? null : cenario.nome(), casas,
-                pessoasAbrigo,
+        return new Listas(pessoasAbrigo, familias, foraDeCasa,
                 new RespostaAntecipada.Lista(abrigo.isEmpty() ? 0 : 1, abrigo),
                 new RespostaAntecipada.Lista(
                         lista.stream().mapToInt(RespostaAntecipada.Material::baseadoEmEventos).max().orElse(0),

@@ -192,11 +192,24 @@ function PlanoPage() {
   const previsao = useQuery(previsaoQuery(consulta));
   const plano = previsao.data?.plano;
 
-  // Nível mais provável: o do aviso, ou um mais grave se a régua do São Gonçalo indicar (regra do servidor).
+  // Nível mais provável: o do aviso, ou um mais grave se a previsão pela água indicar (regra do servidor).
   const nivelMaisProvavel = plano ? nivelDe(plano.nivelMaisProvavel) : nivelInformado;
-  // Nível mostrado: o escolhido para comparar ou, sem escolha, o mais provável.
-  const nivel = informada ? (nivelDe(busca.nivel) ?? nivelMaisProvavel) : undefined;
+  // PREVISÃO PRINCIPAL: casas e compras pelo nível da água e pela chuva informados (servidor).
+  const prev = plano?.previsao ?? null;
+  // O que aparece nas tabelas: a previsão (padrão) ou um nível clicado para comparar.
+  const mostrandoPrevisao = prev !== null && busca.nivel === undefined;
+  const nivel = informada
+    ? (nivelDe(busca.nivel) ?? (prev ? nivelDe(prev.nivelEquivalente) : nivelMaisProvavel))
+    : undefined;
   const planoNivel = plano?.niveis.find((x) => x.id === nivel?.id);
+  const itensAbrigo = useMemo(
+    () => (mostrandoPrevisao && prev ? prev.abrigo : (planoNivel?.abrigo ?? [])),
+    [mostrandoPrevisao, prev, planoNivel],
+  );
+  const itensFamilias = useMemo(
+    () => (mostrandoPrevisao && prev ? prev.familias : (planoNivel?.familias ?? [])),
+    [mostrandoPrevisao, prev, planoNivel],
+  );
   const dadosNivel = (id: NivelId) => {
     const doServidor = plano?.niveis.find((x) => x.id === id);
     const base = nivelDe(id)!;
@@ -207,12 +220,12 @@ function PlanoPage() {
   };
 
   const linhasAbrigo = useMemo(
-    () => cruzarPrevisaoComEstoque(planoNivel?.abrigo ?? [], materiais.data ?? []),
-    [planoNivel, materiais.data],
+    () => cruzarPrevisaoComEstoque(itensAbrigo, materiais.data ?? []),
+    [itensAbrigo, materiais.data],
   );
   const linhasFamilias = useMemo(
-    () => cruzarPrevisaoComEstoque(planoNivel?.familias ?? [], materiais.data ?? []),
-    [planoNivel, materiais.data],
+    () => cruzarPrevisaoComEstoque(itensFamilias, materiais.data ?? []),
+    [itensFamilias, materiais.data],
   );
   const totalLinhas = linhasAbrigo.length + linhasFamilias.length;
   const comFalta = [...linhasAbrigo, ...linhasFamilias].filter((l) => l.falta > 0).length;
@@ -372,18 +385,80 @@ function PlanoPage() {
         </p>
       ) : (
         <>
+          {prev && (
+            <section aria-labelledby="titulo-previsao" className={cartao}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 id="titulo-previsao" className="text-lg font-bold">
+                    Previsão pelo nível da água
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {prev.base === "aviso"
+                      ? `Sem nível de água informado: casas do nível do aviso (${rotuloCompleto(nivelInformado)}).`
+                      : `${prev.base === "sao_goncalo" ? "Canal São Gonçalo" : "Lagoa dos Patos"} a ${n.format(prev.nivelAguaM ?? 0)} m: casas atingidas por uma reta entre o nível sem casas alagadas e o pico de 2024 (10.680 casas), no mapa de cotas de Pelotas. Chuva de ${n.format(consulta.chuvaPrevistaMm)} mm: ${prev.dias} dias de atendimento.`}
+                  </p>
+                </div>
+                {!mostrandoPrevisao && (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      navigate({
+                        to: ".",
+                        // Tira o nível do endereço: sem ele, as tabelas voltam para a previsão.
+                        search: (p) => {
+                          const resto = { ...p };
+                          delete resto.nivel;
+                          return resto;
+                        },
+                        replace: true,
+                      })
+                    }
+                  >
+                    Ver lista da previsão
+                  </Button>
+                )}
+              </div>
+              <dl className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {[
+                  [
+                    "Casas atingidas",
+                    n.format(prev.casas),
+                    `faixa ${n.format(prev.casasMin)} a ${n.format(prev.casasMax)}`,
+                  ],
+                  [
+                    "Pessoas atingidas",
+                    n.format(prev.pessoasAtingidas),
+                    "2,48 por casa (Censo 2022)",
+                  ],
+                  ["Pessoas em abrigos", n.format(prev.pessoasEmAbrigos), "proporção de 2024"],
+                  ["Famílias atendidas", n.format(prev.familiasAtendidas), "proporção de 2024"],
+                  ["Fora de casa", n.format(prev.pessoasForaDeCasa), "proporção de 2024"],
+                  ["Dias de atendimento", String(prev.dias), "pela chuva prevista"],
+                ].map(([rotulo, valor, nota]) => (
+                  <div key={rotulo} className="rounded-md bg-secondary p-3">
+                    <dt className="text-xs text-muted-foreground">{rotulo}</dt>
+                    <dd className="text-xl font-bold tabular-nums">{valor}</dd>
+                    <dd className="text-xs text-muted-foreground">{nota}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
           <section aria-labelledby="titulo-nivel" className={cartao}>
             <h2 id="titulo-nivel" className="text-lg font-bold">
-              Níveis de resposta
+              Níveis de resposta (cenários do mapa)
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              O nível mais provável já vem selecionado. Clique em outro para comparar cenários.
+              {prev
+                ? `A previsão equivale ao nível ${rotuloCompleto(nivelDe(prev.nivelEquivalente) ?? nivelInformado)}. Clique num nível para comparar a lista com o cenário do mapa.`
+                : "O nível mais provável já vem selecionado. Clique em outro para comparar cenários."}
             </p>
             {nivelMaisProvavel.id !== nivelInformado.id && (
               <p className="mt-3 rounded-md bg-alert-soft px-3 py-2 text-sm font-semibold text-alert-strong">
-                O nível do Canal São Gonçalo informado ({n.format(consulta.nivelSaoGoncaloM)} m)
-                indica um cenário mais grave que o aviso {rotuloCompleto(nivelInformado)}: o nível
-                mais provável passou a ser {rotuloCompleto(nivelMaisProvavel)}.
+                O nível da água informado indica um cenário mais grave que o aviso{" "}
+                {rotuloCompleto(nivelInformado)}: o nível mais provável passou a ser{" "}
+                {rotuloCompleto(nivelMaisProvavel)}.
               </p>
             )}
             <div
@@ -392,7 +467,7 @@ function PlanoPage() {
               className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
             >
               {NIVEIS.map((op) => {
-                const ativo = op.id === nivel.id;
+                const ativo = !mostrandoPrevisao && op.id === nivel.id;
                 const doFormulario = op.id === nivelInformado.id;
                 const maisProvavel = op.id === nivelMaisProvavel.id;
                 const dados = dadosNivel(op.id);
@@ -449,10 +524,10 @@ function PlanoPage() {
                 );
               })}
             </div>
-            {nivel.id !== nivelMaisProvavel.id && (
+            {!mostrandoPrevisao && (
               <p className="mt-3 text-sm text-muted-foreground">
-                Comparando com o cenário {rotuloCompleto(nivel)}. O nível mais provável é{" "}
-                {rotuloCompleto(nivelMaisProvavel)}.
+                Mostrando o cenário {rotuloCompleto(nivel)}.
+                {prev ? ' Para voltar à previsão, clique em "Ver lista da previsão".' : ""}
               </p>
             )}
           </section>
@@ -463,7 +538,9 @@ function PlanoPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 id="titulo-plano" className="text-lg font-bold">
-                  Materiais necessários no nível {nivel.rotulo}
+                  {mostrandoPrevisao
+                    ? "Materiais necessários pela previsão"
+                    : `Materiais necessários no cenário ${nivel.rotulo}`}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {previsao.data ? ORIGEM[previsao.data.origem] : "Consultando a previsão…"}
@@ -497,6 +574,7 @@ function PlanoPage() {
                             nivel.id,
                             materiais.data ?? [],
                             consulta.data,
+                            mostrandoPrevisao ? [...prev.abrigo, ...prev.familias] : undefined,
                           ),
                         )
                       }
@@ -528,9 +606,11 @@ function PlanoPage() {
             <div className="mt-4 rounded-md border border-analysis/20 bg-analysis-soft px-4 py-3 text-sm text-analysis">
               <h3 className="font-semibold">Explicação do cenário</h3>
               <p className="mt-1">
-                {nivel.id === "verde"
-                  ? "Nível verde (normalidade): nenhuma casa na área alagada, nada a comprar."
-                  : `Enchente no nível ${rotuloCompleto(nivel)}${planoNivel?.cenario ? ` (${planoNivel.cenario})` : ""}: ${n.format(dadosNivel(nivel.id).casas)} casas na área alagada e ${n.format(dadosNivel(nivel.id).pessoas)} pessoas em abrigos. As tabelas mostram o que montar nos abrigos e o que entregar às famílias atingidas, o saldo atual do estoque e quanto falta comprar.`}
+                {mostrandoPrevisao
+                  ? `Previsão para os dados informados: ${n.format(prev.casas)} casas atingidas (faixa ${n.format(prev.casasMin)} a ${n.format(prev.casasMax)}), ${n.format(prev.pessoasEmAbrigos)} pessoas em abrigos e ${n.format(prev.familiasAtendidas)} famílias atendidas por ${prev.dias} dias. Mudar o nível da água ou a chuva muda a lista.`
+                  : nivel.id === "verde"
+                    ? "Nível verde (normalidade): nenhuma casa na área alagada, nada a comprar."
+                    : `Enchente no nível ${rotuloCompleto(nivel)}${planoNivel?.cenario ? ` (${planoNivel.cenario})` : ""}: ${n.format(dadosNivel(nivel.id).casas)} casas na área alagada e ${n.format(dadosNivel(nivel.id).pessoas)} pessoas em abrigos. As tabelas mostram o que montar nos abrigos e o que entregar às famílias atingidas, o saldo atual do estoque e quanto falta comprar.`}
               </p>
             </div>
 

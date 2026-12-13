@@ -136,6 +136,39 @@ describe("leitura da previsão do servidor", () => {
     ]);
   });
 
+  it("lê a previsão pelo nível da água (bloco principal)", () => {
+    const plano = interpretarPlano({
+      ...resposta,
+      previsao: {
+        base: "sao_goncalo",
+        nivelAguaM: 2.6,
+        casas: 5563,
+        casasMin: 5340,
+        casasMax: 5681,
+        pessoasAtingidas: 13797,
+        pessoasEmAbrigos: 356,
+        familias: 4168,
+        pessoasForaDeCasa: 1042,
+        diasAtendimento: 20,
+        nivelEquivalente: 3,
+        abrigo: { materiais: [{ material: "colchao", quantidade: 356, unidade: "UN" }] },
+        familiasAtingidas: {
+          materiais: [{ material: "cesta_basica", quantidade: 8336, unidade: "UN" }],
+        },
+      },
+    });
+    expect(plano?.previsao).toMatchObject({
+      base: "sao_goncalo",
+      casas: 5563,
+      familiasAtendidas: 4168,
+      dias: 20,
+      nivelEquivalente: "laranja",
+      abrigo: [{ material: "colchao", quantidade: 356, unidade: "UN" }],
+    });
+    // Sem o bloco (ou com a API fora do ar), não há previsão: a tela mostra os níveis.
+    expect(interpretarPlano(resposta)?.previsao).toBeNull();
+  });
+
   it("recusa respostas em outro formato", () => {
     expect(interpretarPlano([{ material: "colchao", quantidade: 5 }])).toBeNull();
     expect(interpretarPlano({ nada: "aqui" })).toBeNull();

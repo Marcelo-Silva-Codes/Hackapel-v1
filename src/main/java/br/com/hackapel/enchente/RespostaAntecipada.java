@@ -9,9 +9,12 @@ import java.util.List;
  * @param nivelSaoGoncaloM  nível do Canal São Gonçalo informado pelo gestor (m), devolvido como veio
  * @param nivelLagoaM       nível da Lagoa dos Patos informado (m), devolvido como veio
  * @param chuvaPrevistaMm   chuva prevista informada (mm), devolvida como veio
- * @param nivelMaisProvavel o nível do aviso informado pelo gestor, ou um mais grave se a régua do
- *                          São Gonçalo informada indicar; os outros níveis vêm junto para o caso de
- *                          o previsto não se confirmar
+ * @param nivelMaisProvavel o nível do aviso informado pelo gestor, ou um mais grave se a previsão pelo
+ *                          nível da água indicar; os outros níveis vêm junto para comparar
+ * @param previsao          PREVISÃO PRINCIPAL: casas, pessoas e compras pelo nível da água e pela chuva
+ *                          informados (muda a cada centímetro/milímetro). Sem nível de água informado,
+ *                          usa as casas do nível do aviso
+ * @param niveis            os 5 cenários do mapa de cotas, para comparar
  *
  * A resposta traz só os números. De onde cada um vem (fontes e regras) está documentado nos
  * comentários do application.yml e em docs/pendencias.md.
@@ -25,7 +28,28 @@ public record RespostaAntecipada(
         Double nivelLagoaM,
         Double chuvaPrevistaMm,
         int nivelMaisProvavel,
+        Previsao previsao,
         List<Nivel> niveis) {
+
+    /**
+     * A previsão para os dados informados.
+     *
+     * @param base              "sao_goncalo", "lagoa" (régua usada) ou "aviso" (sem nível de água informado)
+     * @param nivelAguaM        o nível da régua usada (null na base "aviso")
+     * @param casas             casas atingidas previstas (valor central)
+     * @param casasMin          mínimo da faixa (pelos diferentes picos publicados de 2024)
+     * @param casasMax          máximo da faixa
+     * @param pessoasAtingidas  casas × 2,48 moradores por domicílio (Censo 2022)
+     * @param pessoasEmAbrigos  proporção de 2024 (683 para 10.680 casas)
+     * @param familias          famílias atendidas, proporção de 2024 (8.000 para 10.680 casas)
+     * @param pessoasForaDeCasa proporção de 2024 (2.000 para 10.680 casas)
+     * @param diasAtendimento   15 dias até 50 mm de chuva; +5 a cada 50 mm a mais
+     * @param nivelEquivalente  nível do mapa (1 a 5) com número de casas mais próximo do previsto
+     */
+    public record Previsao(String base, Double nivelAguaM, int casas, int casasMin, int casasMax,
+                           long pessoasAtingidas, long pessoasEmAbrigos, long familias, long pessoasForaDeCasa,
+                           int diasAtendimento, int nivelEquivalente, Lista abrigo, Lista familiasAtingidas) {
+    }
 
     /**
      * @param cenario          descrição do cenário do mapa (null no verde)

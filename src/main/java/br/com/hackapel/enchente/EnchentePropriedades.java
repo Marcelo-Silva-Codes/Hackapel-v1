@@ -31,7 +31,7 @@ public record EnchentePropriedades(
         List<String> fontes,
         List<Nivel> niveis,
         Familias familias,
-        ReguaSaoGoncalo reguaSaoGoncalo) {
+        PrevisaoAgua previsaoAgua) {
 
     public record Abrigos(int quantidade, int microrregioesReferencia) {
     }
@@ -89,7 +89,21 @@ public record EnchentePropriedades(
                               boolean porEntrega, boolean porDia) {
     }
 
-    /** Cortes da régua do São Gonçalo (m), em ordem: cada corte atingido sobe um nível a partir do 1. */
-    public record ReguaSaoGoncalo(List<BigDecimal> cortes) {
+    /**
+     * Previsão pelo nível da água: cada régua (São Gonçalo, Lagoa) vira casas atingidas por uma reta entre
+     * o nível sem casas alagadas e o pico de 2024 (10.680 casas). A chuva aumenta os dias de atendimento.
+     */
+    public record PrevisaoAgua(Regua saoGoncalo, Regua lagoa, int casasMaximas, Chuva chuva) {
+    }
+
+    /**
+     * @param semCasasM  nível (m) em que ainda não há casas alagadas
+     * @param pico2024M  valores publicados do pico de 2024 (m); mais de um = faixa mínima e máxima
+     */
+    public record Regua(BigDecimal semCasasM, List<BigDecimal> pico2024M) {
+    }
+
+    /** Até "ateMm" de chuva: os dias de familias.dias; cada "aCadaMm" a mais (ou fração): +"diasExtra". */
+    public record Chuva(int ateMm, int aCadaMm, int diasExtra) {
     }
 }

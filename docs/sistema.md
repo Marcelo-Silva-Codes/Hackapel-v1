@@ -21,7 +21,7 @@ A pergunta que o sistema responde: **quando chega um alerta de enchente, quanto 
 
 São três coisas, numa só tela:
 
-1. **Plano de compras por nível de enchente.** O gestor informa o aviso previsto (verde a roxo) e os níveis de água. O sistema mostra, para cada um dos 5 níveis, o que montar nos abrigos e o que entregar às famílias atingidas.
+1. **Previsão de compras pelo nível da água.** O gestor informa o nível previsto do Canal São Gonçalo e da Lagoa dos Patos e a chuva prevista. O sistema prevê quantas casas e pessoas serão atingidas e o que comprar: o que montar nos abrigos e o que entregar às famílias. Cada centímetro de água e cada milímetro de chuva mudam a lista. Os 5 níveis do mapa de cotas aparecem junto, para comparar.
 2. **Cruzamento com o estoque.** Para cada material: o necessário, o saldo em estoque e quanto **falta comprar**. Com um clique, as faltas viram **avisos de compra**.
 3. **Entrada de material por nota fiscal.** O gestor envia a nota (XML, PDF ou foto), o sistema lê os itens, o gestor confere e confirma, e o estoque e os avisos se atualizam sozinhos.
 
@@ -30,12 +30,34 @@ A decisão de compra é sempre do gestor. O sistema sugere, mostra de onde vem c
 ## 3. Como o gestor usa
 
 1. Na aba **Plano de Enchente e Compras**, preenche a data prevista, o aviso (ex.: laranja), o nível previsto do Canal São Gonçalo e da Lagoa dos Patos, e a chuva prevista. Clica em **Calcular**.
-2. O sistema destaca o **nível mais provável** e mostra duas tabelas: **Para os abrigos** e **Para as famílias atingidas**, com necessário, saldo e falta.
-3. Pode clicar nos outros níveis para comparar ("e se for pior?"), sem refazer a consulta.
+2. O sistema mostra a **previsão pelo nível da água**: casas atingidas (com faixa mínima e máxima), pessoas atingidas, pessoas em abrigos, famílias atendidas e dias de atendimento. Abaixo, duas tabelas: **Para os abrigos** e **Para as famílias atingidas**, com necessário, saldo e falta.
+3. Pode clicar nos 5 níveis do mapa para comparar ("e se for igual a 2024?"), sem refazer a consulta, e voltar à previsão.
 4. Clica em **Gerar avisos de compra**: cada material com falta vira um aviso na aba de estoque.
 5. Na aba **Estoque, Avisos e Notas Fiscais**, acompanha os avisos, ajusta o estoque e dá entrada nas compras pela nota fiscal.
 
-## 4. Os 5 níveis
+## 4. A previsão pelo nível da água (o principal)
+
+Em Pelotas, a enchente vem da água que sobe pela Lagoa dos Patos e pelo Canal São Gonçalo. A previsão segue três passos:
+
+1. **Nível da água → casas atingidas.** Cada régua tem dois pontos reais:
+   - **o nível em que ainda não há casas alagadas:** São Gonçalo 2,10 m (cota de atenção, Prefeitura); Lagoa 1,70 m (cota de inundação);
+   - **o pico de 2024, com 10.680 casas na mancha:** São Gonçalo 3,04 m (Prefeitura) — notícias citam também 3,06 m e 3,10 m; Lagoa 2,88 m (CNN Brasil).
+
+   Entre os dois pontos, as casas crescem em linha reta, cerca de 114 casas por centímetro no São Gonçalo. Acima do pico, a reta continua até o limite do mapa (38.166 casas abaixo de 4 m). A **faixa mínima e máxima** sai dos diferentes valores publicados para o pico de 2024. Com as duas réguas informadas, vale a que indica mais casas (na dúvida, sobra).
+2. **Casas → pessoas.** São 2,48 moradores por casa (Censo 2022) e as proporções de 2024 para abrigo, famílias e pessoas fora de casa.
+3. **Chuva → dias de atendimento.** Até 50 mm, 15 dias. Cada 50 mm a mais, ou fração, soma 5 dias. Mais dias significa mais lanches, mais fraldas e mais entregas de cesta, kit de higiene e água (1 entrega a cada 15 dias).
+
+| São Gonçalo (chuva 40 mm) | Casas (faixa) | Pessoas em abrigos | Cestas básicas | Nível equivalente |
+|---|---|---:|---:|---|
+| 2,20 m | 1.113 (1.068–1.137) | 72 | 834 | verde |
+| 2,60 m | 5.563 (5.340–5.681) | 356 | 4.168 | laranja |
+| 3,06 m (pico de 2024) | 10.680 (10.253–10.908) | 683 | 8.000 | vermelho |
+
+**Por que não o modelo de aprendizado de máquina?** O projeto treinou um XGBoost com 4.706 desastres do Brasil (tipo, mês, população, histórico do município e clima do INMET). Na validação, ele explicou pouco (R² de 0,09). Testado para uma inundação em Pelotas, previu cerca de 100 casas, contra 10.680 em 2024, e **menos casas com mais chuva** (192 casas com 0 mm, 95 com 100 mm). Ele não conhece o nível do rio, que é o que alaga Pelotas. Por isso a previsão usa os dados do mapa de Pelotas, e o modelo fica como trabalho exploratório (seção 16).
+
+**O nível mais provável** é o do aviso informado ou, se a previsão pela água for mais grave, o nível do mapa mais parecido com ela. Ele nunca baixa o nível escolhido pelo gestor.
+
+## 5. Os 5 níveis (cenários do mapa)
 
 Cada nível corresponde a uma área de alagamento do mapa oficial de cotas de Pelotas (Decreto Municipal 7.072/2025). As casas de cada área foram contadas no endereço exato de cada domicílio (CNEFE/IBGE, Censo 2022).
 
@@ -49,19 +71,10 @@ Cada nível corresponde a uma área de alagamento do mapa oficial de cotas de Pe
 
 Pessoas em abrigos, famílias e pessoas fora de casa são os números reais de 2024 (683, 8.000 e 2.000), proporcionais às casas de cada nível e arredondados para cima.
 
-**O nível mais provável** é o do aviso informado. Mas o aviso do INMET mede chuva, e em Pelotas a enchente vem da água que desce pela Lagoa e pelo São Gonçalo. Por isso, se a régua do São Gonçalo informada indicar um nível **mais grave**, o sistema sobe o nível mais provável e avisa na tela. Ele nunca baixa o nível escolhido pelo gestor.
 
-| Régua do São Gonçalo | Nível indicado | Origem do corte |
-|---|---|---|
-| abaixo de 2,10 m | verde | cota de atenção (Prefeitura de Pelotas) |
-| 2,10 m a 2,49 m | amarelo | **provisório** (proposta da equipe) |
-| 2,50 m a 3,03 m | laranja | **provisório** |
-| 3,04 m a 3,49 m | vermelho | pico de 2024 (Prefeitura, 26/05/2024) |
-| 3,50 m ou mais | roxo | **provisório** |
+## 6. De onde vem cada quantidade
 
-## 5. De onde vem cada quantidade
-
-As quantidades consideram **15 dias de atendimento** (a duração do contrato de lanches de 2024).
+As quantidades abaixo consideram **15 dias de atendimento** (a duração do contrato de lanches de 2024), o padrão até 50 mm de chuva.
 
 ### Para os abrigos
 
@@ -92,7 +105,7 @@ Detalhes das regras:
 - **A portaria** é da Defesa Civil de Pernambuco. Não existe norma federal com quantidades de ajuda humanitária, e esta é uma norma pública brasileira em vigor. Ela conta "1 para cada fração de até 4 pessoas da família"; em Pelotas são **2,48 moradores por domicílio** (IBGE, Censo 2022), ou seja, 1 por família.
 - **A fralda:** 3,04% da população de Pelotas tem de 0 a 2 anos (IBGE, Censo 2022). No vermelho isso dá 604 bebês.
 
-## 6. Estoque, avisos e nota fiscal
+## 7. Estoque, avisos e nota fiscal
 
 - **Avisos de compra** vêm de duas fontes:
   - **Da previsão:** botão no plano. A quantidade sugerida é a falta, e a faixa vai da falta no nível abaixo até a falta no nível acima.
@@ -112,28 +125,29 @@ Detalhes das regras:
 
 **Uso de IA:** a IA só **lê** o texto da nota e organiza os itens. Ela não calcula quantidades de compra nem inventa números. Todas as quantidades do plano vêm de regras explícitas e de dados públicos. A IA usada é do Groq (modelos abertos: gpt-oss e Qwen).
 
-## 7. O que é dado real, o que é estimativa e o que é simulado
+## 8. O que é dado real, o que é estimativa e o que é simulado
 
 | Tipo | O quê |
 |---|---|
 | **Dado real** | Casas por área (CNEFE/IBGE × Decreto 7.072/2025); números de 2024 (683 em abrigos, 2.000 fora de casa, 8.000 famílias, compras do LicitaCon); moradores por domicílio e bebês (Censo 2022); cota de atenção e pico de 2024 do São Gonçalo |
 | **Norma** | Quantidades por família (Portaria SDS-PE 2976/2025) |
-| **Estimativa da equipe** | 15 dias de atendimento; entrega a cada 15 dias; 6 fraldas por bebê por dia e 30 por pacote; cobertor e travesseiro por pessoa; cortes de 2,50 m e 3,50 m da régua; correspondência nível → área do mapa |
+| **Estimativa da equipe** | reta entre o nível sem casas e o pico de 2024 (as casas não se distribuem por igual em altitude, mas não há altitude casa a casa); chuva → dias (+5 dias a cada 50 mm); 15 dias de atendimento; entrega a cada 15 dias; 6 fraldas por bebê por dia e 30 por pacote; cobertor e travesseiro por pessoa; correspondência nível → área do mapa |
 | **Simulado (demonstração)** | O **estoque** da demo: a Defesa Civil não tem estoque cadastrado, e ele foi gerado a partir da própria previsão. Está marcado como simulado |
 
-## 8. Limitações
+## 9. Limitações
 
 - **Proporção de 2024 em todos os níveis.** Os números seguem a proporção de 2024: por exemplo, 6,4% das casas mandam alguém ao abrigo. No amarelo (Z3 e Laranjal, áreas mais expostas) e no roxo (dique falhando), a proporção real pode ser outra. Não há dado de abrigo por bairro para calibrar.
-- **Lagoa e chuva** são registradas, mas ainda não entram na conta, por falta de cortes oficiais.
+- **A reta nível → casas** usa só dois pontos por régua. Com mais eventos medidos (nível do rio × casas alagadas), daria para trocar a reta por uma curva real. A régua do canal também não está no mesmo referencial de altitude do mapa do decreto.
+- **A chuva** só muda os dias de atendimento; não há série que ligue a chuva local a casas alagadas em Pelotas.
 - **Refeições e água para beber no abrigo** não estão na lista. Em 2024 elas vieram de cozinhas e doações.
 - **Leitura da nota.** A leitura de PDF e foto depende da IA e pode errar, e por isso a conferência do gestor é obrigatória.
-- **Validação.** Os cortes provisórios, a duração e a norma usada precisam ser validados com a Defesa Civil de Pelotas.
+- **Validação.** A reta nível → casas, a regra da chuva, a duração e a norma usada precisam ser validadas com a Defesa Civil de Pelotas.
 
 ---
 
 # Parte 2 – Parte técnica
 
-## 9. Arquitetura
+## 10. Arquitetura
 
 ```
  Navegador ── Front S.U.P.R.I. (front/, porta 5173)
@@ -148,11 +162,11 @@ Detalhes das regras:
 
 - **Os dois backs não conversam entre si.** O front junta as informações: pede o plano a um e o saldo ao outro, e cruza no navegador.
 - **O cruzamento compara nomes sem acento, espaço e maiúscula.** "Cesta básica", "CESTA BÁSICA" e `cesta_basica` são o mesmo material.
-- **Back de previsão:** código em `src/main/java/br/com/hackapel/enchente/` (`PlanoAntecipadoService`). As regras e os números ficam em `src/main/resources/application.yml`, com a fonte de cada número em comentário.
+- **Back de previsão:** código em `src/main/java/br/com/hackapel/enchente/` (`PrevisaoPelaAgua`: nível da água → casas e chuva → dias; `PlanoAntecipadoService`: casas → pessoas → listas). As regras e os números ficam em `src/main/resources/application.yml`, com a fonte de cada número em comentário.
 - **Back de estoque:** código do colega, em `estoque-api/`. Leitura de nota em `LeitorNotaFiscalService`, avisos em `GestaoEstoqueService`.
 - **Front:** regras puras (testáveis) em `front/src/lib/supri/dominio.ts`, chamadas HTTP em `front/src/lib/supri/api.ts`. Se um back não responder, o front usa dados locais de demonstração e mostra um aviso.
 
-## 10. Endpoints
+## 11. Endpoints
 
 ### Previsão (porta 8080)
 
@@ -171,6 +185,11 @@ Resposta, com os 5 níveis:
 { "municipio": "Pelotas", "tipo": "enchente", "data": "2026-12-15", "avisoInmet": "laranja",
   "nivelSaoGoncaloM": 2.6, "nivelLagoaM": 1.8, "chuvaPrevistaMm": 75.0,
   "nivelMaisProvavel": 3,
+  "previsao": { "base": "sao_goncalo", "nivelAguaM": 2.6, "casas": 5563, "casasMin": 5340, "casasMax": 5681,
+    "pessoasAtingidas": 13797, "pessoasEmAbrigos": 356, "familias": 4168, "pessoasForaDeCasa": 1042,
+    "diasAtendimento": 20, "nivelEquivalente": 3,
+    "abrigo": { "baseadoEmEventos": 1, "materiais": [ "..." ] },
+    "familiasAtingidas": { "baseadoEmEventos": 0, "materiais": [ "..." ] } },
   "niveis": [
     { "nivel": 3, "cor": "laranja", "nome": "Alerta alto", "cenario": "Abaixo de 4 m, fora do dique (dique segura)",
       "casas": 5861, "pessoasEmAbrigos": 375,
@@ -181,6 +200,7 @@ Resposta, com os 5 níveis:
   ] }
 ```
 
+- **`previsao`:** a previsão principal, pelo nível da água e pela chuva. Sem nível de água informado, `base` = `"aviso"` e as casas são as do nível do aviso.
 - **`nivelMaisProvavel`:** 1 = verde … 5 = roxo.
 - **`baseadoEmEventos`:** 0 quando a quantidade vem de norma ou de necessidade.
 - **Outros endpoints**, do plano por cenário do mapa: `GET /api/enchente/cenarios`, `GET /api/enchente/cenarios/{id}` e `GET /api/enchente/camadas` (GeoJSON).
@@ -202,7 +222,7 @@ Resposta, com os 5 níveis:
 | `GET/POST /api/eventos`, `PATCH /api/eventos/{id}/encerrar` | registro de eventos climáticos |
 | `GET /api/health` | saúde do serviço |
 
-## 11. Configuração
+## 12. Configuração
 
 - **Chave do Groq:** fica no `.env` da raiz (`LLM_API_KEY`, `LLM_MODEL`, `LLM_FALLBACK_MODEL`; modelo `.env.example`). O `.env` **nunca** vai para o git. O back de estoque lê o mesmo `.env`, e `LLM_VISION_MODEL` muda o modelo de imagem (padrão: `qwen/qwen3.8-27b`).
 - **Banco do estoque:**
@@ -212,7 +232,7 @@ Resposta, com os 5 níveis:
 - **CORS:** o back de previsão libera só o front (`cors.origens` no `application.yml`), e o back de estoque libera qualquer origem.
 - **Endereços no front:** `VITE_API_URL` (padrão `http://localhost:8080/api`) e `VITE_ESTOQUE_URL` (padrão `http://localhost:8081/api`).
 
-## 12. Como rodar
+## 13. Como rodar
 
 Cada um num PowerShell, na pasta do projeto:
 
@@ -240,20 +260,21 @@ Teste rápido da previsão, sem o front:
 ```powershell
 $b = @{tipo="enchente"; data="2026-12-15"; avisoInmet="laranja"; nivelSaoGoncaloM=3.1} | ConvertTo-Json
 $r = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/previsao/antecipada -ContentType "application/json" -Body $b
-$r.nivelMaisProvavel                                # 4: a régua (3,10 m) subiu do laranja para o vermelho
-$r.niveis[3].familiasAtingidas.materiais | Format-Table material, quantidade, unidade
+$r.previsao | Select-Object base, casas, casasMin, casasMax, pessoasEmAbrigos, diasAtendimento
+$r.nivelMaisProvavel                                # 4: a água (3,10 m) subiu do laranja para o vermelho
+$r.previsao.familiasAtingidas.materiais | Format-Table material, quantidade, unidade
 ```
 
-## 13. Testes
+## 14. Testes
 
 | Parte | Comando | Testes |
 |---|---|---:|
-| Previsão | `.\mvnw.cmd test` (com o servidor da 8080 desligado) | 98 |
+| Previsão | `.\mvnw.cmd test` (com o servidor da 8080 desligado) | 103 |
 | Estoque | `cd estoque-api; .\mvnw.cmd test` (com o PostgreSQL no ar e o servidor da 8081 desligado) | 13 |
-| Front | `cd front; npx vitest run` | 14 |
+| Front | `cd front; npx vitest run` | 15 |
 | Scripts Python (geometria do mapa) | `python -m unittest discover -s scripts -p "test_*.py"` | 5 |
 
-## 14. Dados e scripts
+## 15. Dados e scripts
 
 - **Dados brutos** (fora do git) ficam em `dados/`.
 - **Dados gerados** ficam em `dados/gerados/` e saem dos scripts em `scripts/` (Python, só biblioteca padrão).
@@ -263,9 +284,9 @@ $r.niveis[3].familiasAtingidas.materiais | Format-Table material, quantidade, un
   - `scripts/popular_estoque_demo.py`: o estoque simulado.
 - **A lista completa** está no `CLAUDE.md`. Pendências e limitações em detalhe ficam em `docs/pendencias.md`.
 
-## 15. Próximos passos
+## 16. Próximos passos
 
-- Validar com a Defesa Civil de Pelotas os cortes provisórios da régua, a duração de 15 dias e a norma de quantidades.
+- Validar com a Defesa Civil de Pelotas a reta nível → casas, a regra da chuva, a duração de 15 dias e a norma de quantidades.
+- Retomar o modelo de aprendizado de máquina quando houver dados de nível do rio por evento (hoje ele não vê o rio).
 - Trocar o estoque simulado pelo estoque real, quando houver.
-- Usar o nível da Lagoa dos Patos e a chuva quando houver cortes oficiais.
 - Avaliar a inclusão de refeições e água potável no abrigo.

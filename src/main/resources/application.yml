@@ -79,17 +79,33 @@ enchente:
     - { nivel: 4, cor: vermelho, nome: Alerta muito alto, cenario: igual_2024 }
     - { nivel: 5, cor: roxo, nome: Alerta extremo, cenario: abaixo_4 }
 
-  # Régua do Canal São Gonçalo (m). O nível informado pelo gestor vira um nível de 1 a 5: começa em 1
-  # e sobe um a cada corte atingido. Se der MAIS GRAVE que o aviso, o nivelMaisProvavel sobe junto
-  # (na dúvida, sobra, não falta). O aviso do INMET mede chuva; em Pelotas a enchente vem da água
-  # que desce pela Lagoa e pelo São Gonçalo, por isso a régua também conta.
-  #   2,10 m: cota de atenção (Prefeitura de Pelotas / Defesa Civil)                         -> amarelo
-  #   2,50 m: PROVISÓRIO, proposta da equipe entre a atenção e o pico de 2024              -> laranja
-  #   3,04 m: pico de 2024 (Prefeitura, 26/05/2024; há notícias com 3,06 e 3,10 m)         -> vermelho
-  #   3,50 m: PROVISÓRIO, acima de 2024                                                   -> roxo
-  # Os cortes provisórios estão em docs/pendencias.md para a Defesa Civil confirmar.
-  regua-sao-goncalo:
-    cortes: [2.10, 2.50, 3.04, 3.50]
+  # --- Previsão pelo nível da água (o principal da tela) ---
+  # Em Pelotas a enchente vem da água que sobe pela Lagoa dos Patos e pelo Canal São Gonçalo. O nível
+  # previsto vira CASAS ATINGIDAS por uma reta entre dois pontos reais de cada régua:
+  #   - "sem-casas-m": nível em que ainda não há casas alagadas;
+  #   - "pico-2024-m": nível do pico de 2024, quando 10.680 casas ficaram na mancha (referencia.casas).
+  # casas = 10.680 × (nível − sem-casas) ÷ (pico − sem-casas), entre 0 e casas-maximas.
+  # Há mais de um valor publicado para o pico de 2024: a FAIXA (mínimo e máximo) sai deles, e o valor
+  # central usa a mediana. Com casas, as pessoas e as listas seguem as mesmas regras dos 5 níveis.
+  previsao-agua:
+    sao-goncalo:
+      # 2,10 m: cota de atenção (Prefeitura de Pelotas). Pico de 2024: 3,04 m (Prefeitura, 26/05/2024);
+      # notícias também citam 3,06 m (CNN) e 3,10 m.
+      sem-casas-m: 2.10
+      pico-2024-m: [3.04, 3.06, 3.10]
+    lagoa:
+      # 1,70 m: cota de inundação; 2,88 m: pico de 12/05/2024 (CNN Brasil). Fonte mais fraca que a do
+      # São Gonçalo: só é usada quando ela indica mais casas (na dúvida, sobra) ou quando é a única informada.
+      sem-casas-m: 1.70
+      pico-2024-m: [2.88]
+    # Limite: todas as casas abaixo de 4 m (dentro e fora do dique), o maior cenário do mapa de cotas.
+    casas-maximas: 38166
+    # Chuva prevista -> dias de atendimento (estimativa da equipe, PROVISÓRIA: não há série que ligue a
+    # chuva local à duração). Até 50 mm: familias.dias (15). Cada 50 mm a mais (ou fração): +5 dias.
+    chuva:
+      ate-mm: 50
+      a-cada-mm: 50
+      dias-extra: 5
 
   # --- Materiais para as famílias atingidas (lista "familiasAtingidas") ---
   # Quem recebe: as famílias atingidas, proporcionais às casas do nível (8.000 famílias para 10.680

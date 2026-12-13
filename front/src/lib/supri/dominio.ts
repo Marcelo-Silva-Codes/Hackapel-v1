@@ -91,8 +91,33 @@ export interface PlanoNivel {
 }
 
 /** Resposta do back-end: os 5 níveis e o mais provável (o aviso, ou mais grave pela régua do São Gonçalo). */
+/**
+ * PREVISÃO PRINCIPAL do servidor: nível da água -> casas atingidas -> pessoas -> compras; a chuva define
+ * os dias de atendimento. Muda a cada centímetro de água e a cada milímetro de chuva.
+ */
+export interface PrevisaoAgua {
+  /** Régua usada: São Gonçalo, Lagoa, ou "aviso" (sem nível de água: casas do nível do aviso). */
+  base: "sao_goncalo" | "lagoa" | "aviso";
+  nivelAguaM: number | null;
+  casas: number;
+  casasMin: number;
+  casasMax: number;
+  pessoasAtingidas: number;
+  pessoasEmAbrigos: number;
+  familiasAtendidas: number;
+  pessoasForaDeCasa: number;
+  dias: number;
+  /** Nível do mapa com número de casas mais próximo do previsto. */
+  nivelEquivalente: NivelId;
+  abrigo: ItemPrevisao[];
+  familias: ItemPrevisao[];
+}
+
+/** Resposta do back-end: a previsão principal, o nível mais provável e os 5 níveis para comparar. */
 export interface PlanoAntecipado {
   nivelMaisProvavel: NivelId;
+  /** null quando a API não respondeu (o plano local não calcula a previsão pela água). */
+  previsao: PrevisaoAgua | null;
   niveis: PlanoNivel[];
 }
 
@@ -166,6 +191,7 @@ export function planoLocal(aviso: NivelId): PlanoAntecipado {
   };
   return {
     nivelMaisProvavel: aviso,
+    previsao: null,
     niveis: NIVEIS.map((n) => ({
       id: n.id,
       casas: n.casas,
@@ -217,7 +243,35 @@ export function interpretarPlano(json: unknown): PlanoAntecipado | null {
   // nivelMaisProvavel vem como número (1 = verde ... 5 = roxo).
   const indice = comoNumero(json["nivelMaisProvavel"]);
   const maisProvavel = indice !== null ? NIVEIS[indice - 1] : undefined;
-  return { nivelMaisProvavel: maisProvavel?.id ?? niveis[0]!.id, niveis };
+  return {
+    nivelMaisProvavel: maisProvavel?.id ?? niveis[0]!.id,
+    previsao: lerPrevisao(json["previsao"]),
+    niveis,
+  };
+}
+
+function lerPrevisao(bruto: unknown): PrevisaoAgua | null {
+  if (!ehRegistro(bruto)) return null;
+  const casas = comoNumero(bruto["casas"]);
+  if (casas === null) return null;
+  const num = (chave: string) => comoNumero(bruto[chave]) ?? 0;
+  const base = primeiroTexto(bruto, ["base"]);
+  const equivalente = NIVEIS[(comoNumero(bruto["nivelEquivalente"]) ?? 1) - 1] ?? NIVEIS[0]!;
+  return {
+    base: base === "sao_goncalo" || base === "lagoa" ? base : "aviso",
+    nivelAguaM: comoNumero(bruto["nivelAguaM"]),
+    casas,
+    casasMin: comoNumero(bruto["casasMin"]) ?? casas,
+    casasMax: comoNumero(bruto["casasMax"]) ?? casas,
+    pessoasAtingidas: num("pessoasAtingidas"),
+    pessoasEmAbrigos: num("pessoasEmAbrigos"),
+    familiasAtendidas: num("familias"),
+    pessoasForaDeCasa: num("pessoasForaDeCasa"),
+    dias: num("diasAtendimento"),
+    nivelEquivalente: equivalente.id,
+    abrigo: lerItens(bruto["abrigo"]),
+    familias: lerItens(bruto["familiasAtingidas"]),
+  };
 }
 
 // ---- estoque -----------------------------------------------------------------------
@@ -295,6 +349,8 @@ export function montarSugestoesDeCompra(
   nivelId: NivelId,
   materiais: readonly Material[],
   dataPrevista: string,
+  /** Itens da previsão pela água; sem eles, usa os do nível. A faixa vem dos níveis vizinhos. */
+  itensDaPrevisao?: ItemPrevisao[],
 ): SugestaoCompra[] {
   const i = NIVEIS.findIndex((n) => n.id === nivelId);
   const doNivel = (j: number) => {
@@ -309,7 +365,7 @@ export function montarSugestoesDeCompra(
   const nivel = NIVEIS[i]!;
   const data = dataPrevista.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
 
-  return cruzarPrevisaoComEstoque(doNivel(i), materiais)
+  return cruzarPrevisaoComEstoque(itensDaPrevisao ?? doNivel(i), materiais)
     .filter((l) => l.falta > 0)
     .map((l) => ({
       material: l.chave,
@@ -317,7 +373,7 @@ export function montarSugestoesDeCompra(
       faixaMinima: Math.min(l.falta, Math.max(0, necessarioEm(abaixo, l.chave) - l.saldo)),
       faixaMaxima: Math.max(l.falta, necessarioEm(acima, l.chave) - l.saldo),
       mensagem:
-        `Previsão de enchente para ${data}, nível ${nivel.rotulo}: necessário ${l.necessario} ${l.unidade}, ` +
+        `Previsão de enchente para ${data}, ${itensDaPrevisao ? `pelo nível da água (equivalente ao ${nivel.rotulo})` : `nível ${nivel.rotulo}`}: necessário ${l.necessario} ${l.unidade}, ` +
         `saldo ${l.saldo}. Faixa: do nível abaixo ao nível acima.`,
     }));
 }

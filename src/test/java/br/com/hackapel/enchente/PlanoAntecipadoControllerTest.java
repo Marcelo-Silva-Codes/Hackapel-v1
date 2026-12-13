@@ -182,15 +182,70 @@ class PlanoAntecipadoControllerTest {
         assertThat(r.get("nivelMaisProvavel").asInt()).isEqualTo(4);
     }
 
+    @Autowired
+    private PrevisaoPelaAgua agua;
+
+    private JsonNode previsao(String extras) throws Exception {
+        return pedirJson("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"amarelo\"" + extras + "}")
+                .get("previsao");
+    }
+
     @Test
-    void cortesDaRegua() {
-        PlanoAntecipadoService s = servico;
-        assertThat(s.nivelPelaRegua(null)).isZero();
-        assertThat(s.nivelPelaRegua(2.0)).isEqualTo(1);
-        assertThat(s.nivelPelaRegua(2.10)).isEqualTo(2);  // cota de atenção
-        assertThat(s.nivelPelaRegua(2.6)).isEqualTo(3);
-        assertThat(s.nivelPelaRegua(3.05)).isEqualTo(4);  // acima do pico de 2024
-        assertThat(s.nivelPelaRegua(4.0)).isEqualTo(5);
+    void casasPeloNivelDaAgua() {
+        // Reta entre 2,10 m (0 casas) e o pico de 2024 (10.680 casas); central com a mediana dos picos (3,06 m).
+        assertThat(agua.estimar(2.0, null).casas()).isZero();
+        assertThat(agua.estimar(3.06, null).casas()).isEqualTo(10680);
+        PrevisaoPelaAgua.Estimativa e = agua.estimar(3.06, null);
+        assertThat(e.casasMin()).isEqualTo(10253);  // com o pico de 3,10 m
+        assertThat(e.casasMax()).isEqualTo(10908);  // com o pico de 3,04 m
+        assertThat(agua.estimar(9.0, null).casas()).isEqualTo(38166); // limite do mapa
+        // Só a Lagoa: 1,70 m (0) a 2,88 m (10.680). 2,29 m = metade = 5.340.
+        assertThat(agua.estimar(null, 2.29)).extracting("base", "casas").containsExactly("lagoa", 5340);
+        // As duas: vale a que indica mais casas.
+        assertThat(agua.estimar(2.2, 2.29).base()).isEqualTo("lagoa");
+        assertThat(agua.estimar(null, null)).isNull();
+    }
+
+    @Test
+    void chuvaDefineOsDiasDeAtendimento() {
+        assertThat(agua.dias(null)).isEqualTo(15);
+        assertThat(agua.dias(50.0)).isEqualTo(15);
+        assertThat(agua.dias(75.0)).isEqualTo(20);
+        assertThat(agua.dias(160.0)).isEqualTo(30);  // 110 mm acima de 50 = 3 blocos de 50
+    }
+
+    @Test
+    void dadosDiferentesGeramComprasDiferentes() throws Exception {
+        JsonNode a = previsao(",\"nivelSaoGoncaloM\":2.6,\"chuvaPrevistaMm\":40");
+        JsonNode b = previsao(",\"nivelSaoGoncaloM\":2.8,\"chuvaPrevistaMm\":40");
+        JsonNode c = previsao(",\"nivelSaoGoncaloM\":2.8,\"chuvaPrevistaMm\":160");
+        assertThat(b.get("casas").asInt()).isGreaterThan(a.get("casas").asInt());
+        long cestasA = quantidades(a.get("familiasAtingidas")).get("cesta_basica");
+        long cestasB = quantidades(b.get("familiasAtingidas")).get("cesta_basica");
+        assertThat(cestasB).isGreaterThan(cestasA);
+        // Mesma água, mais chuva: mais dias -> mais lanches e mais cestas (entrega a cada 15 dias).
+        assertThat(c.get("diasAtendimento").asInt()).isEqualTo(30);
+        assertThat(quantidades(c.get("abrigo")).get("lanche")).isGreaterThan(quantidades(b.get("abrigo")).get("lanche"));
+        assertThat(quantidades(c.get("familiasAtingidas")).get("cesta_basica")).isEqualTo(2 * cestasB);
+    }
+
+    @Test
+    void previsaoNoPicoDe2024ReproduzOVermelho() throws Exception {
+        JsonNode p = previsao(",\"nivelSaoGoncaloM\":3.06");
+        assertThat(p.get("base").asText()).isEqualTo("sao_goncalo");
+        assertThat(p.get("casas").asInt()).isEqualTo(10680);
+        assertThat(p.get("pessoasEmAbrigos").asLong()).isEqualTo(683);
+        assertThat(p.get("familias").asLong()).isEqualTo(8000);
+        assertThat(p.get("pessoasAtingidas").asLong()).isEqualTo(26487); // 10.680 × 2,48, para cima
+        assertThat(p.get("nivelEquivalente").asInt()).isEqualTo(4);
+        assertThat(quantidades(p.get("familiasAtingidas"))).containsEntry("cesta_basica", 8000L);
+    }
+
+    @Test
+    void semNivelDeAguaUsaAsCasasDoAviso() throws Exception {
+        JsonNode p = previsao("");
+        assertThat(p.get("base").asText()).isEqualTo("aviso");
+        assertThat(p.get("casas").asInt()).isEqualTo(2480); // amarelo
     }
 
     @Test
