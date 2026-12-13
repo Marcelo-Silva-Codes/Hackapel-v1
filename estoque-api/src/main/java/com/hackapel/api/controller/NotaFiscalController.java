@@ -4,6 +4,7 @@ import com.hackapel.api.exception.RecursoNaoEncontradoException;
 import com.hackapel.api.model.EventoClimatico;
 import com.hackapel.api.model.MaterialEstoque;
 import com.hackapel.api.service.GestaoEstoqueService;
+import com.hackapel.api.service.ConversorUnidades;
 import com.hackapel.api.service.LeitorNotaFiscalService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -87,10 +88,40 @@ public class NotaFiscalController {
         String nomeArquivo = arquivo.getOriginalFilename() != null ? arquivo.getOriginalFilename() : "nota";
         LeitorNotaFiscalService.Leitura leitura =
                 leitorNota.ler(nomeArquivo, arquivo.getContentType(), arquivo.getBytes());
-        return new PreviaNotaResponse(nomeArquivo, leitura.automatico(), leitura.observacao(),
-                leitura.itens().stream()
-                        .map(i -> new ItemExtraidoNota(i.nome(), i.unidade(), i.quantidade(), 0))
-                        .toList());
+
+        // Unidade do estoque manda: se o material já existe com outra unidade, converte quando dá
+        // (volume -> litros) ou avisa o gestor na observação para ele conferir antes de confirmar.
+        List<String> notas = new ArrayList<>();
+        List<ItemExtraidoNota> itens = new ArrayList<>();
+        for (LeitorNotaFiscalService.ItemLido i : leitura.itens()) {
+            MaterialEstoque noEstoque = gestaoEstoqueService.buscarPorNomeEquivalente(i.nome()).orElse(null);
+            if (noEstoque == null) {
+                itens.add(new ItemExtraidoNota(i.nome(), i.unidade(), i.quantidade(), 0));
+                continue;
+            }
+            if (ConversorUnidades.mesmaUnidade(noEstoque.getUnidade(), i.unidade())) {
+                // Mesma unidade com outra sigla (PCT = PAC): usa a sigla do estoque.
+                itens.add(new ItemExtraidoNota(noEstoque.getNome(), noEstoque.getUnidade(), i.quantidade(), 0));
+                continue;
+            }
+            String unidadeEstoque = noEstoque.getUnidade();
+            java.util.Optional<java.math.BigDecimal> litros = ConversorUnidades.ehLitro(unidadeEstoque)
+                    ? ConversorUnidades.litrosPorUnidade(i.descricao()) : java.util.Optional.empty();
+            if (litros.isPresent()) {
+                int convertida = java.math.BigDecimal.valueOf(i.quantidade()).multiply(litros.get())
+                        .setScale(0, java.math.RoundingMode.CEILING).intValueExact();
+                itens.add(new ItemExtraidoNota(noEstoque.getNome(), unidadeEstoque, convertida, 0));
+                notas.add(i.nome() + ": " + i.quantidade() + " " + i.unidade() + " × "
+                        + litros.get().stripTrailingZeros().toPlainString() + " L = " + convertida + " " + unidadeEstoque + ".");
+            } else {
+                itens.add(new ItemExtraidoNota(noEstoque.getNome(), i.unidade(), i.quantidade(), 0));
+                notas.add("ATENÇÃO " + i.nome() + ": a nota está em " + i.unidade() + " e o estoque em "
+                        + unidadeEstoque + ". Converta a quantidade para " + unidadeEstoque + " antes de confirmar.");
+            }
+        }
+        String observacao = notas.isEmpty() ? leitura.observacao()
+                : leitura.observacao() + " Unidades: " + String.join(" ", notas);
+        return new PreviaNotaResponse(nomeArquivo, leitura.automatico(), observacao, itens);
     }
 
     /** Leitura antiga com o Gemini (texto do arquivo). Mantida para referência; não está mais ligada a rota. */

@@ -51,8 +51,12 @@ public class LeitorNotaFiscalService {
     /** O Groq aceita imagem em base64 de até 4 MB; reduzimos fotos grandes para ficar bem abaixo. */
     private static final int LADO_MAXIMO_IMAGEM = 1600;
 
-    /** Item lido da nota (quantidade e unidade como estão na nota). */
-    public record ItemLido(String nome, String unidade, int quantidade) {
+    /**
+     * Item lido da nota (quantidade e unidade como estão na nota).
+     * @param descricao texto original do item na nota (ex.: "AGUA MINERAL 5L"): serve para converter
+     *                  a unidade depois, já que o nome vira o código (AGUA_MINERAL)
+     */
+    public record ItemLido(String nome, String unidade, int quantidade, String descricao) {
     }
 
     /**
@@ -133,7 +137,7 @@ public class LeitorNotaFiscalService {
             String descricao = texto(det, "xProd");
             if (descricao == null) continue;
             itens.add(new ItemLido(MapeadorMateriais.nomeNoEstoque(descricao),
-                    unidade(texto(det, "uCom")), inteiro(texto(det, "qCom"))));
+                    unidade(texto(det, "uCom")), inteiro(texto(det, "qCom")), descricao));
         }
         if (itens.isEmpty()) {
             return falha("O XML não tem itens de NF-e (<det>/<prod>). Confira se é o XML da nota.");
@@ -264,7 +268,7 @@ public class LeitorNotaFiscalService {
             if (nome == null || nome.isBlank()) continue;
             // Código da IA só vale se for um dos conhecidos; senão, as palavras-chave decidem.
             String noEstoque = MapeadorMateriais.codigoPara(codigo).orElse(MapeadorMateriais.nomeNoEstoque(nome));
-            itens.add(new ItemLido(noEstoque, unidade(str(m.get("unidade"))), inteiro(str(m.get("quantidade")))));
+            itens.add(new ItemLido(noEstoque, unidade(str(m.get("unidade"))), inteiro(str(m.get("quantidade"))), nome));
         }
         return itens;
     }

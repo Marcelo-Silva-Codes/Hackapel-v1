@@ -153,6 +153,8 @@ export interface ItemNota {
 export interface NotaExtraida {
   itens: ItemNota[];
   extraidoPorIa: boolean;
+  /** Como foi lida e avisos de unidade, vindos do servidor. */
+  observacao: string;
 }
 
 export interface ResultadoPrevisao {
@@ -363,9 +365,10 @@ export function extrairNota(arquivo: File): Promise<NotaExtraida> {
           .map(paraItemNota)
           .filter((i): i is ItemNota => i !== null),
         extraidoPorIa: ehRegistro(corpo) && corpo["extraidoPorIa"] === true,
+        observacao: (ehRegistro(corpo) && primeiroTexto(corpo, ["observacao"])) || "",
       };
     },
-    () => ({ itens: [], extraidoPorIa: false }),
+    () => ({ itens: [], extraidoPorIa: false, observacao: "" }),
   );
 }
 

@@ -47,8 +47,8 @@ class LeitorNotaFiscalServiceTest {
         LeitorNotaFiscalService.Leitura l = leitor.ler("nota.xml", "text/xml", xml.getBytes(StandardCharsets.UTF_8));
         assertThat(l.automatico()).isTrue();
         assertThat(l.itens()).containsExactly(
-                new LeitorNotaFiscalService.ItemLido("CESTA_BASICA", "UN", 150),
-                new LeitorNotaFiscalService.ItemLido("COBERTOR", "UN", 40));
+                new LeitorNotaFiscalService.ItemLido("CESTA_BASICA", "UN", 150, "CESTA BASICA 25KG"),
+                new LeitorNotaFiscalService.ItemLido("COBERTOR", "UN", 40, "COBERTOR CASAL"));
     }
 
     @Test
@@ -77,7 +77,22 @@ class LeitorNotaFiscalServiceTest {
         String resposta = "{\"choices\":[{\"message\":{\"content\":\"" + conteudo + "\"}}]}";
         List<LeitorNotaFiscalService.ItemLido> itens = leitor.itensDaResposta(resposta);
         assertThat(itens).containsExactly(
-                new LeitorNotaFiscalService.ItemLido("FRALDA", "PCT", 30),
-                new LeitorNotaFiscalService.ItemLido("LONA", "RL", 2));
+                new LeitorNotaFiscalService.ItemLido("FRALDA", "PCT", 30, "Fralda infantil G"),
+                new LeitorNotaFiscalService.ItemLido("LONA", "RL", 2, "Lona"));
+    }
+
+    @Test
+    void litrosPorUnidadeLidosDaDescricao() {
+        assertThat(ConversorUnidades.litrosPorUnidade("AGUA MINERAL SEM GAS 5L")).contains(new java.math.BigDecimal("5"));
+        assertThat(ConversorUnidades.litrosPorUnidade("Água mineral fardo c/ 12 x 500ml"))
+                .hasValueSatisfying(l -> assertThat(l).isEqualByComparingTo("6"));
+        assertThat(ConversorUnidades.litrosPorUnidade("CESTA BASICA")).isEmpty();
+    }
+
+    @Test
+    void siglasDiferentesDaMesmaUnidade() {
+        assertThat(ConversorUnidades.mesmaUnidade("PCT", "PAC")).isTrue();
+        assertThat(ConversorUnidades.mesmaUnidade("unidade", "UN")).isTrue();
+        assertThat(ConversorUnidades.mesmaUnidade("CX", "UN")).isFalse();
     }
 }

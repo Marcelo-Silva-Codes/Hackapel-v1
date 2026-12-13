@@ -31,6 +31,8 @@ export function ImportarNotaFiscal() {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
   const [porIa, setPorIa] = useState(false);
+  // Como a nota foi lida e conversões de unidade feitas pelo servidor (ex.: garrafas de 5 L -> litros).
+  const [observacao, setObservacao] = useState("");
   const proxima = useRef(0);
   const confirmar = useConfirmarNota();
 
@@ -46,6 +48,7 @@ export function ImportarNotaFiscal() {
     mutationFn: extrairNota,
     onSuccess: (nota) => {
       setPorIa(nota.extraidoPorIa);
+      setObservacao(nota.observacao);
       setLinhas(nota.itens.length > 0 ? nota.itens.map(novaLinha) : [novaLinha()]);
     },
     onError: (e) => toast.error(mensagemDeErro(e)),
@@ -55,6 +58,7 @@ export function ImportarNotaFiscal() {
     setArquivo(null);
     setLinhas(null);
     setPorIa(false);
+    setObservacao("");
   }
 
   const editar = (chave: number, campo: "nome" | "quantidade" | "unidade", valor: string) =>
@@ -132,6 +136,11 @@ export function ImportarNotaFiscal() {
               <p className="rounded-md bg-prevention-soft px-4 py-3 text-sm">
                 Não foi possível ler os itens automaticamente. Preencha ou corrija os itens abaixo e adicione o que
                 faltar.
+              </p>
+            )}
+            {observacao && (
+              <p className="rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
+                {observacao}
               </p>
             )}
 

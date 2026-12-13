@@ -33,18 +33,23 @@ public class GestaoEstoqueService {
     public MaterialEstoque salvarMaterial(MaterialRequest req) {
         MaterialEstoque m = materialRepo.findByNomeIgnoreCase(req.nome().trim())
                 .orElseGet(MaterialEstoque::new);
+        int anterior = m.getId() == null ? 0 : m.getQuantidadeAtual();
         m.setNome(req.nome().trim().toUpperCase());
         if (req.unidade() != null && !req.unidade().isBlank()) m.setUnidade(req.unidade().trim().toUpperCase());
         if (req.quantidadeAtual() != null) m.setQuantidadeAtual(req.quantidadeAtual());
         if (req.estoqueMinimo() != null) m.setEstoqueMinimo(req.estoqueMinimo());
 
         MaterialEstoque salvo = materialRepo.save(m);
-        avaliarEstoqueBaixo(salvo);
+        atualizarAvisos(salvo, Math.max(0, salvo.getQuantidadeAtual() - anterior));
         return salvo;
     }
 
+    /**
+     * Sempre na ordem de cadastro (id). Sem ordem, o PostgreSQL devolve as linhas como estão
+     * guardadas, e um material alterado (ex.: +1 no estoque) "pulava" para o fim da tabela do front.
+     */
     public List<MaterialEstoque> listarMateriais() {
-        return materialRepo.findAll();
+        return materialRepo.findAll(org.springframework.data.domain.Sort.by("id"));
     }
 
     @Transactional
@@ -56,27 +61,98 @@ public class GestaoEstoqueService {
         int novoSaldo = Math.max(0, m.getQuantidadeAtual() + delta);
         m.setQuantidadeAtual(novoSaldo);
         MaterialEstoque salvo = materialRepo.save(m);
-        avaliarEstoqueBaixo(salvo);
+        atualizarAvisos(salvo, Math.max(0, delta)); // só entrada (+) abate avisos da previsão
         return salvo;
     }
 
-    private void avaliarEstoqueBaixo(MaterialEstoque m) {
-        if (m.getQuantidadeAtual() <= m.getEstoqueMinimo()) {
-            int deficit = Math.max(1, (m.getEstoqueMinimo() * 2) - m.getQuantidadeAtual());
-            int minFaixa = (int) Math.round(deficit * 0.8);
-            int maxFaixa = (int) Math.round(deficit * 1.2);
+    /**
+     * Mantém os avisos do material em dia depois de qualquer mudança no estoque (cadastro, ajuste,
+     * entrada por nota). Antes, os avisos só eram criados: nunca fechavam sozinhos e repetiam a cada
+     * mudança. Agora:
+     *  - Avisos da previsão (IA_LOCAL): a quantidade que ENTROU é descontada da sugestão, do aviso
+     *    mais antigo para o mais novo; quando a sugestão chega a zero, o aviso é resolvido.
+     *  - Estoque baixo (ESTOQUE_BAIXO): se saldo <= mínimo, abre um aviso ou atualiza o que já está
+     *    aberto (sem duplicar); se o saldo passou do mínimo, o aviso aberto é resolvido.
+     * Cada mudança automática fica anotada na mensagem, para o gestor ver o que aconteceu.
+     */
+    private void atualizarAvisos(MaterialEstoque m, int entrada) {
+        List<AvisoCompra> abertos = avisosAbertosDo(m.getNome());
 
-            AvisoCompra aviso = new AvisoCompra();
-            aviso.setMaterialNome(m.getNome());
-            aviso.setQuantidadeSugerida(deficit);
-            aviso.setFaixaMinima(minFaixa);
-            aviso.setFaixaMaxima(maxFaixa);
-            aviso.setOrigem("ESTOQUE_BAIXO");
-            aviso.setMensagem(iaAlertaService.gerarMensagemAlerta(
-                    m.getNome(), m.getQuantidadeAtual(), m.getEstoqueMinimo(), deficit
-            ));
-            avisoRepo.save(aviso);
+        int restante = entrada;
+        for (AvisoCompra a : abertos) {
+            if (restante <= 0) break;
+            if (!ORIGEM_PREVISAO.equals(a.getOrigem())) continue;
+            int sugerida = valor(a.getQuantidadeSugerida());
+            int abatido = Math.min(restante, sugerida);
+            restante -= abatido;
+            int falta = sugerida - abatido;
+            a.setQuantidadeSugerida(falta);
+            a.setFaixaMinima(Math.max(0, valor(a.getFaixaMinima()) - abatido));
+            a.setFaixaMaxima(Math.max(0, valor(a.getFaixaMaxima()) - abatido));
+            a.setMensagem(anotar(a.getMensagem(), falta > 0
+                    ? "Entrada de " + abatido + " " + m.getUnidade() + ": ainda faltam " + falta + "."
+                    : "Entrada de " + abatido + " " + m.getUnidade() + ": compra coberta, aviso resolvido automaticamente."));
+            if (falta <= 0) a.setResolvido(true);
+            avisoRepo.save(a);
         }
+
+        List<AvisoCompra> baixos = abertos.stream().filter(a -> ORIGEM_ESTOQUE_BAIXO.equals(a.getOrigem())).toList();
+        if (m.getQuantidadeAtual() > m.getEstoqueMinimo()) {
+            for (AvisoCompra a : baixos) {
+                a.setResolvido(true);
+                a.setMensagem(anotar(a.getMensagem(), "Saldo " + m.getQuantidadeAtual() + " acima do mínimo "
+                        + m.getEstoqueMinimo() + ": aviso resolvido automaticamente."));
+                avisoRepo.save(a);
+            }
+            return;
+        }
+        int deficit = Math.max(1, (m.getEstoqueMinimo() * 2) - m.getQuantidadeAtual());
+        AvisoCompra aviso = baixos.isEmpty() ? new AvisoCompra() : baixos.get(0);
+        aviso.setMaterialNome(m.getNome());
+        aviso.setQuantidadeSugerida(deficit);
+        aviso.setFaixaMinima((int) Math.round(deficit * 0.8));
+        aviso.setFaixaMaxima((int) Math.round(deficit * 1.2));
+        aviso.setOrigem(ORIGEM_ESTOQUE_BAIXO);
+        aviso.setMensagem(iaAlertaService.gerarMensagemAlerta(
+                m.getNome(), m.getQuantidadeAtual(), m.getEstoqueMinimo(), deficit
+        ));
+        avisoRepo.save(aviso);
+    }
+
+    static final String ORIGEM_PREVISAO = "IA_LOCAL";
+    static final String ORIGEM_ESTOQUE_BAIXO = "ESTOQUE_BAIXO";
+
+    /** Avisos abertos do material, do mais antigo para o mais novo (nome comparado sem acento/espaço). */
+    private List<AvisoCompra> avisosAbertosDo(String nomeMaterial) {
+        String chave = chave(nomeMaterial);
+        List<AvisoCompra> lista = new java.util.ArrayList<>(avisoRepo.findByResolvidoFalseOrderByCriadoEmDesc().stream()
+                .filter(a -> chave(a.getMaterialNome()).equals(chave))
+                .toList());
+        java.util.Collections.reverse(lista);
+        return lista;
+    }
+
+    /** "Cesta básica", "CESTA BÁSICA" e "CESTA_BASICA" viram a mesma chave. */
+    static String chave(String nome) {
+        if (nome == null) return "";
+        return MapeadorMateriais.semAcento(nome).toUpperCase()
+                .replaceAll("[^A-Z0-9]+", "_").replaceAll("^_+|_+$", "");
+    }
+
+    private static int valor(Integer i) {
+        return i == null ? 0 : i;
+    }
+
+    /** Acrescenta uma nota à mensagem do aviso (a coluna guarda até 1.000 caracteres). */
+    private static String anotar(String mensagem, String nota) {
+        String texto = (mensagem == null || mensagem.isBlank() ? "" : mensagem + " ") + "[" + nota + "]";
+        return texto.length() <= 1000 ? texto : texto.substring(texto.length() - 1000);
+    }
+
+    /** Material do estoque com o mesmo nome (sem acento/espaço), se existir. */
+    public java.util.Optional<MaterialEstoque> buscarPorNomeEquivalente(String nome) {
+        String c = chave(nome);
+        return materialRepo.findAll().stream().filter(m -> chave(m.getNome()).equals(c)).findFirst();
     }
 
     public EventoClimatico criarEvento(EventoRequest req) {
@@ -139,6 +215,7 @@ public class GestaoEstoqueService {
             throw new IllegalArgumentException("Estoque minimo nao pode ser negativo.");
         }
 
+        int anterior = m.getQuantidadeAtual();
         m.setNome(req.nome().trim().toUpperCase());
         if (req.unidade() != null && !req.unidade().isBlank()) {
             m.setUnidade(req.unidade().trim().toUpperCase());
@@ -151,7 +228,7 @@ public class GestaoEstoqueService {
         }
 
         MaterialEstoque salvo = materialRepo.save(m);
-        avaliarEstoqueBaixo(salvo);
+        atualizarAvisos(salvo, Math.max(0, salvo.getQuantidadeAtual() - anterior));
         return salvo;
     }
 
@@ -175,7 +252,8 @@ public class GestaoEstoqueService {
         int min = Math.max(0, estoqueMinimoSugerido);
         String un = (unidade != null && !unidade.isBlank()) ? unidade.trim().toUpperCase() : "UNIDADE";
 
-        MaterialEstoque m = materialRepo.findByNomeIgnoreCase(nome.trim())
+        // Procura pelo nome equivalente ("Cesta básica" = "CESTA_BASICA"), para não duplicar material.
+        MaterialEstoque m = buscarPorNomeEquivalente(nome)
                 .orElseGet(() -> {
                     MaterialEstoque novo = new MaterialEstoque();
                     novo.setNome(nome.trim().toUpperCase());
@@ -185,14 +263,18 @@ public class GestaoEstoqueService {
                     return novo;
                 });
 
-        m.setUnidade(un);
+        // Material que já existe mantém a unidade do estoque: a prévia da nota já converteu a
+        // quantidade (ex.: garrafas de 5 L -> litros). Trocar a unidade aqui bagunçaria o saldo.
+        if (m.getId() == null) {
+            m.setUnidade(un);
+        }
         if (m.getId() != null && estoqueMinimoSugerido > 0) {
             m.setEstoqueMinimo(min);
         }
         m.setQuantidadeAtual(m.getQuantidadeAtual() + qtd);
 
         MaterialEstoque salvo = materialRepo.save(m);
-        avaliarEstoqueBaixo(salvo);
+        atualizarAvisos(salvo, qtd);
         return salvo;
     }
     @Transactional
