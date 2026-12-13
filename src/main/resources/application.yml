@@ -135,6 +135,10 @@ enchente:
     #   por-residencia         quantidade × famílias (1 família = 1 residência)
     #   por-pessoa-fora-de-casa quantidade × pessoas desalojadas/desabrigadas (2.000 em 2024, proporcional)
     #   por-bebe               bebês (pessoas atingidas × 3,04%) × quantidade por dia × dias ÷ fraldas-por-pacote
+    #   por-casa-danificada    quantidade × casas danificadas previstas pelo XGBoost (antes/PrevisaoDanos)
+    #   por-pessoa-casa-danificada quantidade × pessoas dessas casas (casas danificadas × 2,48)
+    # Reposição (limpeza e roupa de cama) segue o DANO previsto pelo modelo treinado; alimentação,
+    # higiene e água seguem as famílias EXPOSTAS pelo nível da água.
     #   taxa-rs                famílias × mediana do que as prefeituras do RS compraram por casa atingida
     #                          (taxas_enchente.csv). Hoje nenhum item usa: as medianas do RS não olhavam
     #                          quantas pessoas ou bebês havia e davam números altos (ex.: 9.690
@@ -144,11 +148,13 @@ enchente:
       - { codigo: cesta_basica, categoria: alimentacao, unidade: UN, regra: por-familia, quantidade: 1, por-entrega: true }    # art. 3º, I
       - { codigo: agua_mineral, categoria: alimentacao, unidade: L, regra: por-familia, quantidade: 20, por-entrega: true }   # art. 3º, VI
       - { codigo: kit_higiene, categoria: higiene, unidade: UN, regra: por-familia, quantidade: 1, por-entrega: true }        # art. 3º, IV
-      - { codigo: kit_limpeza, categoria: limpeza, unidade: UN, regra: por-residencia, quantidade: 1 }                       # art. 3º, V
-      - { codigo: lencol, categoria: dormitorio, unidade: UN, regra: por-pessoa-fora-de-casa, quantidade: 2 }               # art. 3º, III
-      # Cobertor e travesseiro: 1 por pessoa fora de casa, a mesma base do lençol (decisão da equipe).
-      - { codigo: cobertor, categoria: dormitorio, unidade: UN, regra: por-pessoa-fora-de-casa, quantidade: 1 }
-      - { codigo: travesseiro, categoria: dormitorio, unidade: UN, regra: por-pessoa-fora-de-casa, quantidade: 1 }
+      # Kit de limpeza: 1 por residência afetada (art. 3º, V), aqui a casa DANIFICADA (precisa ser limpa).
+      - { codigo: kit_limpeza, categoria: limpeza, unidade: UN, regra: por-casa-danificada, quantidade: 1 }
+      # Lençol: 2 por pessoa (art. 3º, III), das casas danificadas (perderam a roupa de cama).
+      - { codigo: lencol, categoria: dormitorio, unidade: UN, regra: por-pessoa-casa-danificada, quantidade: 2 }
+      # Cobertor e travesseiro: 1 por pessoa das casas danificadas, a mesma base do lençol (decisão da equipe).
+      - { codigo: cobertor, categoria: dormitorio, unidade: UN, regra: por-pessoa-casa-danificada, quantidade: 1 }
+      - { codigo: travesseiro, categoria: dormitorio, unidade: UN, regra: por-pessoa-casa-danificada, quantidade: 1 }
       # Fralda: 6 por bebê por dia (estimativa da equipe) × 15 dias, em pacotes.
       - { codigo: fralda, categoria: higiene, unidade: PAC, regra: por-bebe, quantidade: 6, por-dia: true }
 

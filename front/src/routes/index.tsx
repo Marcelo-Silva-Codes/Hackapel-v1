@@ -442,6 +442,38 @@ function PlanoPage() {
                   </div>
                 ))}
               </dl>
+              {prev.danos && (
+                // Modelo treinado: casas DANIFICADAS pela chuva (define a reposição de limpeza e roupa de cama).
+                <div className="mt-4 rounded-md border border-analysis/20 bg-analysis-soft p-4 text-sm text-analysis">
+                  <h3 className="font-semibold">
+                    Modelo treinado ({prev.danos.modelo}): casas danificadas pela chuva
+                  </h3>
+                  <p className="mt-1">
+                    <span className="text-xl font-bold tabular-nums">
+                      {n.format(prev.danos.casas)}
+                    </span>{" "}
+                    casas danificadas ou destruídas (faixa de 10–90%:{" "}
+                    {n.format(prev.danos.casasMin)} a {n.format(prev.danos.casasMax)}), com{" "}
+                    {n.format(prev.danos.pessoas)} pessoas. Base da reposição: kit de limpeza por
+                    casa; lençol, cobertor e travesseiro por pessoa.
+                  </p>
+                  {prev.danos.eventosParecidos.length > 0 && (
+                    <>
+                      <p className="mt-2 font-semibold">
+                        Inundações parecidas no passado (Sul do Brasil):
+                      </p>
+                      <ul className="mt-1 list-disc pl-5">
+                        {prev.danos.eventosParecidos.map((e) => (
+                          <li key={`${e.municipio}-${e.data}`}>
+                            {e.municipio}/{e.uf}, {dataPorExtenso(e.data)}: {n.format(e.casas)}{" "}
+                            casas danificadas com {n.format(e.chuva3dMm)} mm em 3 dias
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
             </section>
           )}
 

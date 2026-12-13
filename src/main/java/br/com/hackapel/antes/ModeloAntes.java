@@ -9,8 +9,12 @@ import org.tribuo.regression.RegressionFactory;
 import org.tribuo.regression.Regressor;
 import org.tribuo.regression.xgboost.XGBoostRegressionTrainer;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Gradient Boosting (XGBoost via Tribuo) que prevê log(1 + casas).
@@ -25,6 +29,12 @@ import java.util.Map;
  *
  * Diferente da regressão linear, não há "um peso por entrada"; para explicar, usamos a
  * importância de cada entrada (quanto ela ajudou a reduzir o erro nas árvores).
+ *
+ * REGRA DE MONOTONIA (monotone_constraints do XGBoost): chuva, rajada, população e histórico de
+ * casas do município só podem AUMENTAR a previsão. Sem ela, testado para Pelotas, o modelo previa
+ * 192 casas com 0 mm de chuva e 95 com 100 mm (as árvores aprendiam ruído dos poucos eventos com
+ * clima). Com ela: 106 casas com 0 mm, 116 com 100 mm, 381 com 300 mm. É conhecimento do domínio
+ * que entra no modelo: ninguém espera menos casas danificadas com mais chuva.
  */
 public final class ModeloAntes {
 
@@ -36,6 +46,10 @@ public final class ModeloAntes {
     static final double AMOSTRA_LINHAS = 0.8;
     static final double AMOSTRA_COLUNAS = 0.8;
     static final long SEMENTE = 42L;
+
+    /** Entradas que só podem aumentar a previsão (ver a regra de monotonia acima). */
+    static final Set<String> SO_AUMENTAM = Set.of("chuva_dia_mm", "chuva_3d_mm", "rajada_max_ms",
+            "log(1+populacao)", "historico_media_log_casas");
 
     private static final RegressionFactory FABRICA = new RegressionFactory();
     private static final String SAIDA = "log1p_casas";
@@ -56,15 +70,33 @@ public final class ModeloAntes {
         for (int i = 0; i < entradas.length; i++) {
             dados.add(new ArrayExample<>(new Regressor(SAIDA, alvoLog[i]), nomes, entradas[i]));
         }
-        XGBoostRegressionTrainer treinador = new XGBoostRegressionTrainer(
-                XGBoostRegressionTrainer.RegressionType.LINEAR, ARVORES, TAXA_APRENDIZADO, 0.0, PROFUNDIDADE,
-                PESO_MINIMO_FOLHA, AMOSTRA_LINHAS, AMOSTRA_COLUNAS,
-                1.0,      // lambda: regularização L2 (padrão do XGBoost)
-                0.0,      // alpha: regularização L1 (desligada)
-                1,        // 1 thread: resultado idêntico a cada execução
-                true,     // silencioso: sem log do XGBoost no console
-                SEMENTE);
+        // Mesmos parâmetros de antes, passados pelo mapa do XGBoost para incluir a regra de monotonia.
+        Map<String, Object> p = new HashMap<>();
+        p.put("objective", "reg:squarederror");
+        p.put("eta", TAXA_APRENDIZADO);
+        p.put("max_depth", PROFUNDIDADE);
+        p.put("min_child_weight", PESO_MINIMO_FOLHA);
+        p.put("subsample", AMOSTRA_LINHAS);
+        p.put("colsample_bytree", AMOSTRA_COLUNAS);
+        p.put("lambda", 1.0);   // regularização L2 (padrão do XGBoost)
+        p.put("alpha", 0.0);    // regularização L1 (desligada)
+        p.put("nthread", 1);    // 1 thread: resultado idêntico a cada execução
+        p.put("seed", SEMENTE);
+        p.put("verbosity", 0);  // silencioso
+        p.put("monotone_constraints", restricoes(nomesEntradas));
+        XGBoostRegressionTrainer treinador =
+                new XGBoostRegressionTrainer(XGBoostRegressionTrainer.RegressionType.LINEAR, ARVORES, p);
         return new ModeloAntes(treinador.train(dados), nomes);
+    }
+
+    /**
+     * "(1,1,0,...)": 1 = só aumenta, 0 = livre. O Tribuo numera as entradas em ordem alfabética do nome,
+     * então a lista segue essa ordem (conferido: com ela, mais chuva passou a dar mais casas).
+     */
+    static String restricoes(List<String> nomesEntradas) {
+        List<String> ordem = new ArrayList<>(nomesEntradas);
+        Collections.sort(ordem);
+        return "(" + String.join(",", ordem.stream().map(n -> SO_AUMENTAM.contains(n) ? "1" : "0").toList()) + ")";
     }
 
     /** Previsão em log(1 + casas). */

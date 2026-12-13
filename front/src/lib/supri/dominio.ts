@@ -109,8 +109,28 @@ export interface PrevisaoAgua {
   dias: number;
   /** Nível do mapa com número de casas mais próximo do previsto. */
   nivelEquivalente: NivelId;
+  /** Casas DANIFICADAS previstas pelo modelo treinado (XGBoost), pela chuva. */
+  danos: DanosModelo | null;
   abrigo: ItemPrevisao[];
   familias: ItemPrevisao[];
+}
+
+export interface EventoParecido {
+  municipio: string;
+  uf: string;
+  data: string;
+  casas: number;
+  chuva3dMm: number;
+}
+
+/** Previsão do modelo treinado: casas danificadas (com faixa de 10–90%) e eventos passados parecidos. */
+export interface DanosModelo {
+  modelo: string;
+  casas: number;
+  casasMin: number;
+  casasMax: number;
+  pessoas: number;
+  eventosParecidos: EventoParecido[];
 }
 
 /** Resposta do back-end: a previsão principal, o nível mais provável e os 5 níveis para comparar. */
@@ -269,6 +289,7 @@ function lerPrevisao(bruto: unknown): PrevisaoAgua | null {
     pessoasForaDeCasa: num("pessoasForaDeCasa"),
     dias: num("diasAtendimento"),
     nivelEquivalente: equivalente.id,
+    danos: lerDanos(bruto["danos"]),
     abrigo: lerItens(bruto["abrigo"]),
     familias: lerItens(bruto["familiasAtingidas"]),
   };
@@ -413,4 +434,25 @@ export function primeiroNumero(
     if (n !== null) return n;
   }
   return null;
+}
+
+function lerDanos(bruto: unknown): DanosModelo | null {
+  if (!ehRegistro(bruto)) return null;
+  const casas = comoNumero(bruto["casas"]);
+  if (casas === null) return null;
+  const lista = Array.isArray(bruto["eventosParecidos"]) ? bruto["eventosParecidos"] : [];
+  return {
+    modelo: primeiroTexto(bruto, ["modelo"]) ?? "Modelo treinado",
+    casas,
+    casasMin: comoNumero(bruto["casasMin"]) ?? casas,
+    casasMax: comoNumero(bruto["casasMax"]) ?? casas,
+    pessoas: comoNumero(bruto["pessoas"]) ?? 0,
+    eventosParecidos: lista.filter(ehRegistro).map((e) => ({
+      municipio: primeiroTexto(e, ["municipio"]) ?? "",
+      uf: primeiroTexto(e, ["uf"]) ?? "",
+      data: primeiroTexto(e, ["data"]) ?? "",
+      casas: comoNumero(e["casas"]) ?? 0,
+      chuva3dMm: comoNumero(e["chuva3dMm"]) ?? 0,
+    })),
+  };
 }

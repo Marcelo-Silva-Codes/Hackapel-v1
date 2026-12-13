@@ -45,10 +45,29 @@ public record RespostaAntecipada(
      * @param pessoasForaDeCasa proporção de 2024 (2.000 para 10.680 casas)
      * @param diasAtendimento   15 dias até 50 mm de chuva; +5 a cada 50 mm a mais
      * @param nivelEquivalente  nível do mapa (1 a 5) com número de casas mais próximo do previsto
+     * @param danos             casas DANIFICADAS previstas pelo modelo treinado (XGBoost), pela chuva
      */
     public record Previsao(String base, Double nivelAguaM, int casas, int casasMin, int casasMax,
                            long pessoasAtingidas, long pessoasEmAbrigos, long familias, long pessoasForaDeCasa,
-                           int diasAtendimento, int nivelEquivalente, Lista abrigo, Lista familiasAtingidas) {
+                           int diasAtendimento, int nivelEquivalente, Danos danos,
+                           Lista abrigo, Lista familiasAtingidas) {
+    }
+
+    /**
+     * Previsão do modelo treinado (XGBoost com 4.706 desastres do Brasil com clima, regra de monotonia).
+     *
+     * @param modelo           nome do modelo, para a tela
+     * @param casas            casas danificadas ou destruídas previstas (valor central)
+     * @param casasMin         mínimo da faixa de 10–90% (erros em validação cruzada)
+     * @param casasMax         máximo da faixa
+     * @param pessoas          pessoas dessas casas (× 2,48): base da reposição de roupa de cama
+     * @param eventosParecidos inundações passadas no Sul mais parecidas (população e chuva)
+     */
+    public record Danos(String modelo, int casas, int casasMin, int casasMax, long pessoas,
+                        List<EventoParecido> eventosParecidos) {
+    }
+
+    public record EventoParecido(String municipio, String uf, LocalDate data, int casas, double chuva3dMm) {
     }
 
     /**

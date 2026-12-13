@@ -134,21 +134,40 @@ class PlanoAntecipadoControllerTest {
 
     @Test
     void familiasDoVermelhoSeguemAPortariaDePE() throws Exception {
-        // Vermelho = 2024: 8.000 famílias atingidas e 2.000 pessoas fora de casa.
-        JsonNode vermelho = pedir("vermelho").get("niveis").get(3);
-        Map<String, Long> f = quantidades(vermelho.get("familiasAtingidas"));
+        // Vermelho = 2024: 8.000 famílias atingidas (exposição pelo mapa).
+        JsonNode r = pedir("vermelho");
+        Map<String, Long> f = quantidades(r.get("niveis").get(3).get("familiasAtingidas"));
         // 2,48 moradores por domicílio = 1 fração de até 4 pessoas; 15 dias = 1 entrega.
         assertThat(f).containsEntry("cesta_basica", 8000L)
                 .containsEntry("kit_higiene", 8000L)
-                .containsEntry("agua_mineral", 160000L)   // 20 L por família
-                .containsEntry("kit_limpeza", 8000L)      // 1 por residência
-                .containsEntry("lencol", 4000L);          // 2 por pessoa fora de casa
-        // Cobertor e travesseiro: 1 por pessoa fora de casa (mesma base do lençol).
-        assertThat(f).containsEntry("cobertor", 2000L).containsEntry("travesseiro", 2000L);
+                .containsEntry("agua_mineral", 160000L);  // 20 L por família
         // Fralda: 19.840 pessoas × 3,04% = 604 bebês × 6 por dia × 15 dias = 54.360 fraldas ÷ 30 = 1.812 pacotes.
         assertThat(f).containsEntry("fralda", 1812L);
+        // Reposição pelo DANO previsto pelo XGBoost: 1 kit de limpeza por casa danificada; roupa de cama
+        // pelas pessoas dessas casas (2 lençóis, 1 cobertor, 1 travesseiro).
+        JsonNode danos = r.at("/previsao/danos");
+        long casas = danos.get("casas").asLong(), pessoas = danos.get("pessoas").asLong();
+        assertThat(f).containsEntry("kit_limpeza", casas)
+                .containsEntry("lencol", 2 * pessoas)
+                .containsEntry("cobertor", pessoas)
+                .containsEntry("travesseiro", pessoas);
         assertThat(f).doesNotContainKeys("caixa_dagua", "colchao", "telha");
     }
+
+    @Test
+    void modeloTreinadoPreveMaisDanosComMaisChuva() throws Exception {
+        JsonNode pouca = pedirJson("{\"tipo\":\"enchente\",\"data\":\"2026-05-10\",\"avisoInmet\":\"laranja\",\"chuvaPrevistaMm\":20}")
+                .at("/previsao/danos");
+        JsonNode muita = pedirJson("{\"tipo\":\"enchente\",\"data\":\"2026-05-10\",\"avisoInmet\":\"laranja\",\"chuvaPrevistaMm\":300}")
+                .at("/previsao/danos");
+        assertThat(muita.get("casas").asInt()).isGreaterThan(pouca.get("casas").asInt());
+        assertThat(muita.get("modelo").asText()).startsWith("XGBoost");
+        // Faixa contém o valor central; 3 eventos parecidos para mostrar à banca.
+        assertThat(muita.get("casasMin").asInt()).isLessThanOrEqualTo(muita.get("casas").asInt());
+        assertThat(muita.get("casasMax").asInt()).isGreaterThanOrEqualTo(muita.get("casas").asInt());
+        assertThat(muita.get("eventosParecidos")).hasSize(3);
+    }
+
 
     @Test
     void familiasPelaNecessidadeNaoDependemDeEventos() throws Exception {

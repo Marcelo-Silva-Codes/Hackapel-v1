@@ -44,7 +44,7 @@ Em Pelotas, a enchente vem da água que sobe pela Lagoa dos Patos e pelo Canal S
    - **o pico de 2024, com 10.680 casas na mancha:** São Gonçalo 3,04 m (Prefeitura) — notícias citam também 3,06 m e 3,10 m; Lagoa 2,88 m (CNN Brasil).
 
    Entre os dois pontos, as casas crescem em linha reta, cerca de 114 casas por centímetro no São Gonçalo. Acima do pico, a reta continua até o limite do mapa (38.166 casas abaixo de 4 m). A **faixa mínima e máxima** sai dos diferentes valores publicados para o pico de 2024. Com as duas réguas informadas, vale a que indica mais casas (na dúvida, sobra).
-2. **Casas → pessoas.** São 2,48 moradores por casa (Censo 2022) e as proporções de 2024 para abrigo, famílias e pessoas fora de casa.
+2. **Casas → pessoas.** São 2,48 moradores por casa (Censo 2022) e as proporções de 2024 para abrigo, famílias e pessoas fora de casa. Em paralelo, o **modelo treinado** prevê, pela chuva, quantas dessas casas serão danificadas (ver abaixo).
 3. **Chuva → dias de atendimento.** Até 50 mm, 15 dias. Cada 50 mm a mais, ou fração, soma 5 dias. Mais dias significa mais lanches, mais fraldas e mais entregas de cesta, kit de higiene e água (1 entrega a cada 15 dias).
 
 | São Gonçalo (chuva 40 mm) | Casas (faixa) | Pessoas em abrigos | Cestas básicas | Nível equivalente |
@@ -53,7 +53,12 @@ Em Pelotas, a enchente vem da água que sobe pela Lagoa dos Patos e pelo Canal S
 | 2,60 m | 5.563 (5.340–5.681) | 356 | 4.168 | laranja |
 | 3,06 m (pico de 2024) | 10.680 (10.253–10.908) | 683 | 8.000 | vermelho |
 
-**Por que não o modelo de aprendizado de máquina?** O projeto treinou um XGBoost com 4.706 desastres do Brasil (tipo, mês, população, histórico do município e clima do INMET). Na validação, ele explicou pouco (R² de 0,09). Testado para uma inundação em Pelotas, previu cerca de 100 casas, contra 10.680 em 2024, e **menos casas com mais chuva** (192 casas com 0 mm, 95 com 100 mm). Ele não conhece o nível do rio, que é o que alaga Pelotas. Por isso a previsão usa os dados do mapa de Pelotas, e o modelo fica como trabalho exploratório (seção 16).
+**O modelo treinado (XGBoost) prevê o dano.** Água na porta não é o mesmo que casa danificada. O projeto treinou um XGBoost (Gradient Boosting) com 4.706 desastres do Brasil que têm clima medido pelo INMET (Atlas Digital de Desastres). As entradas são tipo, mês, população, histórico de desastres do município e chuva; o alvo são as **casas danificadas ou destruídas**.
+
+- **Com que dados ele roda:** para uma inundação em Pelotas, usa a chuva prevista, o mês e o histórico do município, e prevê as casas danificadas com faixa de 10–90% e os 3 eventos passados mais parecidos.
+- **O que ele define na lista:** os itens de **reposição**: 1 kit de limpeza por casa danificada e lençol (2), cobertor e travesseiro por pessoa dessas casas. O total fica limitado às casas atingidas pela água (sem água, sem dano).
+- **Regra de monotonia:** sem ela, o modelo previa **menos** casas com **mais** chuva (192 casas com 0 mm, 95 com 100 mm), porque as árvores aprendiam ruído dos poucos eventos com clima. Com a regra (chuva, rajada, população e histórico só podem aumentar a previsão), ele passou a prever 106 casas com 0 mm, 116 com 100 mm e 381 com 300 mm.
+- **Honestidade com a banca:** a faixa é larga (com 100 mm, de 12 a 965 casas), porque o modelo explica pouco na validação. Por isso ele não decide sozinho quantas pessoas serão atingidas: essa parte vem do mapa de Pelotas.
 
 **O nível mais provável** é o do aviso informado ou, se a previsão pela água for mais grave, o nível do mapa mais parecido com ela. Ele nunca baixa o nível escolhido pelo gestor.
 
@@ -95,9 +100,9 @@ As compras de 2024 vêm do LicitaCon (TCE-RS), conferidas item a item. No vermel
 | Cesta básica | 1 por família a cada 15 dias | Portaria GAB/SDS 2976/2025 | 8.000 |
 | Kit de higiene | 1 por família a cada 15 dias | idem | 8.000 |
 | Água mineral | 20 L por família a cada 15 dias | idem | 160.000 L |
-| Kit de limpeza | 1 por casa | idem | 8.000 |
-| Lençol | 2 por pessoa fora de casa | idem | 4.000 |
-| Cobertor, travesseiro | 1 por pessoa fora de casa | decisão da equipe | 2.000 cada |
+| Kit de limpeza | 1 por casa **danificada** (modelo XGBoost) | idem | depende da chuva |
+| Lençol | 2 por pessoa das casas danificadas | idem | depende da chuva |
+| Cobertor, travesseiro | 1 por pessoa das casas danificadas | decisão da equipe | depende da chuva |
 | Fralda | bebês de 0 a 2 anos × 6 por dia × 15 dias, em pacotes de 30 | Censo 2022 + estimativa | 1.812 PAC |
 
 Detalhes das regras:
@@ -129,6 +134,7 @@ Detalhes das regras:
 
 | Tipo | O quê |
 |---|---|
+| **Modelo treinado** | Casas danificadas pela chuva: XGBoost com 4.706 desastres do Brasil (Atlas + INMET), regra de monotonia, faixa de 10–90% por validação cruzada |
 | **Dado real** | Casas por área (CNEFE/IBGE × Decreto 7.072/2025); números de 2024 (683 em abrigos, 2.000 fora de casa, 8.000 famílias, compras do LicitaCon); moradores por domicílio e bebês (Censo 2022); cota de atenção e pico de 2024 do São Gonçalo |
 | **Norma** | Quantidades por família (Portaria SDS-PE 2976/2025) |
 | **Estimativa da equipe** | reta entre o nível sem casas e o pico de 2024 (as casas não se distribuem por igual em altitude, mas não há altitude casa a casa); chuva → dias (+5 dias a cada 50 mm); 15 dias de atendimento; entrega a cada 15 dias; 6 fraldas por bebê por dia e 30 por pacote; cobertor e travesseiro por pessoa; correspondência nível → área do mapa |
@@ -204,7 +210,7 @@ Resposta, com os 5 níveis:
 - **`nivelMaisProvavel`:** 1 = verde … 5 = roxo.
 - **`baseadoEmEventos`:** 0 quando a quantidade vem de norma ou de necessidade.
 - **Outros endpoints**, do plano por cenário do mapa: `GET /api/enchente/cenarios`, `GET /api/enchente/cenarios/{id}` e `GET /api/enchente/camadas` (GeoJSON).
-- **Modelos em segundo plano**, que não aparecem no front: `POST /api/previsao` (regressão linear "durante o evento") e o modelo "antes do evento" (XGBoost) com dados do Brasil todo.
+- **O XGBoost** é treinado quando o servidor sobe (cerca de 6 segundos) em `antes/PrevisaoDanos.java` e aparece em `previsao.danos`. A regressão "durante o evento" (`POST /api/previsao`) continua disponível, fora da tela.
 
 ### Estoque (porta 8081)
 
@@ -269,7 +275,7 @@ $r.previsao.familiasAtingidas.materiais | Format-Table material, quantidade, uni
 
 | Parte | Comando | Testes |
 |---|---|---:|
-| Previsão | `.\mvnw.cmd test` (com o servidor da 8080 desligado) | 103 |
+| Previsão | `.\mvnw.cmd test` (com o servidor da 8080 desligado) | 105 |
 | Estoque | `cd estoque-api; .\mvnw.cmd test` (com o PostgreSQL no ar e o servidor da 8081 desligado) | 13 |
 | Front | `cd front; npx vitest run` | 15 |
 | Scripts Python (geometria do mapa) | `python -m unittest discover -s scripts -p "test_*.py"` | 5 |
@@ -287,6 +293,6 @@ $r.previsao.familiasAtingidas.materiais | Format-Table material, quantidade, uni
 ## 16. Próximos passos
 
 - Validar com a Defesa Civil de Pelotas a reta nível → casas, a regra da chuva, a duração de 15 dias e a norma de quantidades.
-- Retomar o modelo de aprendizado de máquina quando houver dados de nível do rio por evento (hoje ele não vê o rio).
+- Melhorar o XGBoost com dados de nível do rio por evento (hoje ele não vê o rio) e reduzir a faixa.
 - Trocar o estoque simulado pelo estoque real, quando houver.
 - Avaliar a inclusão de refeições e água potável no abrigo.

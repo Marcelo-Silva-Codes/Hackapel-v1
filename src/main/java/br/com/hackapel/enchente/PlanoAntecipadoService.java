@@ -44,6 +44,8 @@ public class PlanoAntecipadoService {
     static final String REGRA_POR_RESIDENCIA = "por-residencia";
     static final String REGRA_POR_PESSOA_FORA = "por-pessoa-fora-de-casa";
     static final String REGRA_POR_BEBE = "por-bebe";
+    static final String REGRA_POR_CASA_DANIFICADA = "por-casa-danificada";
+    static final String REGRA_POR_PESSOA_CASA_DANIFICADA = "por-pessoa-casa-danificada";
     static final String REGRA_TAXA_RS = "taxa-rs";
 
     /** A portaria conta "1 para cada fração de até 4 pessoas por família". */
@@ -57,11 +59,13 @@ public class PlanoAntecipadoService {
     private final Map<String, DadosEnchente.Cenario> cenarios;
 
     private final PrevisaoPelaAgua previsaoAgua;
+    private final br.com.hackapel.antes.PrevisaoDanos previsaoDanos;
 
     public PlanoAntecipadoService(EnchentePropriedades config, TaxasEnchente taxas, DadosEnchente dados,
-                                  PrevisaoPelaAgua previsaoAgua) {
+                                  PrevisaoPelaAgua previsaoAgua, br.com.hackapel.antes.PrevisaoDanos previsaoDanos) {
         this.config = config;
         this.previsaoAgua = previsaoAgua;
+        this.previsaoDanos = previsaoDanos;
         this.taxas = taxas.taxas().stream()
                 .collect(Collectors.toMap(TaxasEnchente.Taxa::material, Function.identity()));
         this.cenarios = dados.cenarios().stream()
@@ -81,15 +85,24 @@ public class PlanoAntecipadoService {
 
         // Chuva prevista -> dias de atendimento (vale para a previsão e para os 5 cenários).
         int dias = previsaoAgua.dias(pedido.chuvaPrevistaMm());
-        List<RespostaAntecipada.Nivel> niveis = config.niveis().stream().map(n -> montarNivel(n, dias)).toList();
+        // MODELO TREINADO (XGBoost): chuva, mês e histórico de Pelotas -> casas DANIFICADAS. Define a
+        // reposição (limpeza, roupa de cama) na previsão e nos 5 cenários: o dano vem da chuva do evento.
+        br.com.hackapel.antes.PrevisaoDanos.Danos d = previsaoDanos.prever(pedido.data(), pedido.chuvaPrevistaMm());
+        long pessoasDanificadas = quantidade(d.casas(), config.familias().moradoresPorDomicilio());
+        RespostaAntecipada.Danos danos = new RespostaAntecipada.Danos("XGBoost (Atlas Digital de Desastres + INMET)",
+                d.casas(), d.casasMin(), d.casasMax(), pessoasDanificadas,
+                d.eventosParecidos().stream().map(e -> new RespostaAntecipada.EventoParecido(
+                        e.municipio(), e.uf(), e.data(), e.casas(), e.chuva3dMm())).toList());
+        List<RespostaAntecipada.Nivel> niveis = config.niveis().stream()
+                .map(n -> montarNivel(n, dias, danos)).toList();
 
         // PREVISÃO PRINCIPAL: nível da água -> casas atingidas -> pessoas -> compras. Sem nível de água
         // informado, usa as casas do cenário do aviso.
         PrevisaoPelaAgua.Estimativa est = previsaoAgua.estimar(pedido.nivelSaoGoncaloM(), pedido.nivelLagoaM());
         RespostaAntecipada.Previsao previsao = est != null
-                ? montarPrevisao(est.base(), est.nivelAguaM(), est.casas(), est.casasMin(), est.casasMax(), dias)
+                ? montarPrevisao(est.base(), est.nivelAguaM(), est.casas(), est.casasMin(), est.casasMax(), dias, danos)
                 : montarPrevisao("aviso", null, casasDoNivel(escolhido), casasDoNivel(escolhido),
-                        casasDoNivel(escolhido), dias);
+                        casasDoNivel(escolhido), dias, danos);
 
         // O aviso do INMET mede chuva; em Pelotas quem alaga é a água. Se a previsão pela água indicar um
         // nível MAIS GRAVE que o aviso, o nível mais provável sobe (na dúvida, sobra). Nunca desce.
@@ -119,21 +132,21 @@ public class PlanoAntecipadoService {
     }
 
     RespostaAntecipada.Previsao montarPrevisao(String base, Double nivelAguaM, int casas, int casasMin,
-                                               int casasMax, int dias) {
-        Listas l = listasPara(casas, dias);
+                                               int casasMax, int dias, RespostaAntecipada.Danos danos) {
+        Listas l = listasPara(casas, dias, danos);
         long pessoas = quantidade(casas, config.familias().moradoresPorDomicilio());
         return new RespostaAntecipada.Previsao(base, nivelAguaM, casas, casasMin, casasMax, pessoas,
-                l.pessoasAbrigo(), l.familias(), l.foraDeCasa(), dias, nivelEquivalente(casas),
+                l.pessoasAbrigo(), l.familias(), l.foraDeCasa(), dias, nivelEquivalente(casas), danos,
                 l.abrigo(), l.familiasAtingidas());
     }
 
-    RespostaAntecipada.Nivel montarNivel(EnchentePropriedades.Nivel n, int dias) {
+    RespostaAntecipada.Nivel montarNivel(EnchentePropriedades.Nivel n, int dias, RespostaAntecipada.Danos danos) {
         DadosEnchente.Cenario cenario = n.cenario() == null || n.cenario().isBlank() ? null : cenarios.get(n.cenario());
         if (n.cenario() != null && !n.cenario().isBlank() && cenario == null) {
             throw new IllegalStateException("Nível " + n.nivel() + " aponta para um cenário que não existe: " + n.cenario());
         }
         int casas = cenario == null ? 0 : cenario.casas();
-        Listas l = listasPara(casas, dias);
+        Listas l = listasPara(casas, dias, danos);
         return new RespostaAntecipada.Nivel(n.nivel(), n.cor(), n.nome(), cenario == null ? null : cenario.nome(), casas,
                 l.pessoasAbrigo(), l.abrigo(), l.familiasAtingidas());
     }
@@ -143,7 +156,7 @@ public class PlanoAntecipadoService {
                   RespostaAntecipada.Lista familiasAtingidas) {
     }
 
-    Listas listasPara(int casas, int dias) {
+    Listas listasPara(int casas, int dias, RespostaAntecipada.Danos danos) {
         EnchentePropriedades.Referencia ref = config.referencia();
         EnchentePropriedades.Familias fam = config.familias();
 
@@ -173,10 +186,17 @@ public class PlanoAntecipadoService {
             }
         }
 
+        // Dano (XGBoost) limitado às casas atingidas pela água: não há casa danificada pela enchente sem
+        // água chegando nela (no verde, 0 casas atingidas = 0 danificadas).
+        long casasDanificadas = Math.min(danos.casas(), casas);
+        long pessoasDanificadas = casasDanificadas == danos.casas() ? danos.pessoas()
+                : quantidade(casasDanificadas, fam.moradoresPorDomicilio());
+
         // Famílias: regra de cada item (portaria de PE, necessidade por pessoa/bebê ou mediana do RS).
         List<RespostaAntecipada.Material> lista = new ArrayList<>();
         for (EnchentePropriedades.ItemFamilia item : fam.itens()) {
-            RespostaAntecipada.Material m = materialDaFamilia(item, familias, foraDeCasa, fracoes, entregas, dias);
+            RespostaAntecipada.Material m = materialDaFamilia(item, familias, foraDeCasa, fracoes, entregas, dias,
+                    casasDanificadas, pessoasDanificadas);
             if (m != null && m.quantidade() > 0) {
                 lista.add(m);
             }
@@ -194,13 +214,17 @@ public class PlanoAntecipadoService {
      * Itens da portaria têm baseadoEmEventos = 0: a quantidade vem da norma, não de eventos passados.
      */
     private RespostaAntecipada.Material materialDaFamilia(EnchentePropriedades.ItemFamilia item, long familias,
-                                                          long foraDeCasa, long fracoes, long entregas, int dias) {
+                                                          long foraDeCasa, long fracoes, long entregas, int dias,
+                                                          long casasDanificadas, long pessoasDanificadas) {
         // Repetições no período: por entrega (a cada 15 dias) e/ou por dia.
         long vezes = (item.porEntrega() ? entregas : 1) * (item.porDia() ? dias : 1);
         return switch (item.regra()) {
             case REGRA_POR_FAMILIA -> norma(item, quantidade(familias * fracoes * vezes, item.quantidade()));
             case REGRA_POR_RESIDENCIA -> norma(item, quantidade(familias * vezes, item.quantidade()));
             case REGRA_POR_PESSOA_FORA -> norma(item, quantidade(foraDeCasa * vezes, item.quantidade()));
+            // Reposição pelo dano previsto pelo modelo treinado (casas danificadas e suas pessoas).
+            case REGRA_POR_CASA_DANIFICADA -> norma(item, quantidade(casasDanificadas * vezes, item.quantidade()));
+            case REGRA_POR_PESSOA_CASA_DANIFICADA -> norma(item, quantidade(pessoasDanificadas * vezes, item.quantidade()));
             case REGRA_POR_BEBE -> {
                 // Fralda pela necessidade: só quem tem bebê precisa. Bebês = pessoas atingidas × fração de
                 // crianças de 0 a 2 anos em Pelotas (Censo 2022, 3,04%). Depois fraldas -> pacotes.
