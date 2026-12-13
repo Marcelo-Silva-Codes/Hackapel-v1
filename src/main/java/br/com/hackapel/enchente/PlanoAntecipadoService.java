@@ -1,6 +1,8 @@
 package br.com.hackapel.enchente;
 
 import br.com.hackapel.previsao.PedidoInvalidoException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -46,6 +48,7 @@ public class PlanoAntecipadoService {
     static final BigDecimal PESSOAS_POR_FRACAO = BigDecimal.valueOf(4);
 
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+    private static final Logger log = LoggerFactory.getLogger(PlanoAntecipadoService.class);
 
     private final EnchentePropriedades config;
     private final Map<String, TaxasEnchente.Taxa> taxas;
@@ -77,16 +80,14 @@ public class PlanoAntecipadoService {
         // (na dúvida, sobra). Nunca desce: o gestor pode ter motivo para marcar um aviso mais alto.
         int pelaRegua = nivelPelaRegua(pedido.nivelSaoGoncaloM());
         int maisProvavel = Math.max(escolhido.nivel(), pelaRegua);
-        List<String> fontes = new ArrayList<>(config.fontesAntecipada());
         if (pelaRegua > escolhido.nivel()) {
-            // Sem campo novo na resposta: a explicação vai junto das fontes.
-            fontes.add(0, String.format(PT_BR, "São Gonçalo a %.2f m indica o nível %d (%s), mais grave que o "
-                            + "aviso %s: nivelMaisProvavel elevado para %d.", pedido.nivelSaoGoncaloM(), pelaRegua,
-                    config.niveis().get(pelaRegua - 1).cor(), aviso, pelaRegua));
+            // A resposta só traz o número; o motivo fica no log do servidor, para conferência.
+            log.info(String.format(PT_BR, "São Gonçalo a %.2f m indica o nível %d, mais grave que o aviso %s: "
+                    + "nivelMaisProvavel elevado para %d.", pedido.nivelSaoGoncaloM(), pelaRegua, aviso, pelaRegua));
         }
         // Lagoa e chuva continuam só registradas: ainda não há corte oficial que ligue esses números às casas.
         return new RespostaAntecipada(MUNICIPIO, TIPO, pedido.data(), aviso, pedido.nivelSaoGoncaloM(),
-                pedido.nivelLagoaM(), pedido.chuvaPrevistaMm(), maisProvavel, niveis, List.copyOf(fontes));
+                pedido.nivelLagoaM(), pedido.chuvaPrevistaMm(), maisProvavel, niveis);
     }
 
     /**
@@ -149,8 +150,8 @@ public class PlanoAntecipadoService {
 
         return new RespostaAntecipada.Nivel(n.nivel(), n.cor(), n.nome(), cenario == null ? null : cenario.nome(), casas,
                 pessoasAbrigo,
-                new RespostaAntecipada.Lista(descricaoAbrigo(dias), abrigo.isEmpty() ? 0 : 1, abrigo),
-                new RespostaAntecipada.Lista(descricaoFamilias(dias, fam.intervaloEntregaDias()),
+                new RespostaAntecipada.Lista(abrigo.isEmpty() ? 0 : 1, abrigo),
+                new RespostaAntecipada.Lista(
                         lista.stream().mapToInt(RespostaAntecipada.Material::baseadoEmEventos).max().orElse(0),
                         lista));
     }
@@ -179,20 +180,6 @@ public class PlanoAntecipadoService {
 
     private static RespostaAntecipada.Material norma(EnchentePropriedades.ItemFamilia item, long q) {
         return new RespostaAntecipada.Material(item.categoria(), item.codigo(), q, item.unidade(), 0);
-    }
-
-    private static String descricaoAbrigo(int dias) {
-        return "Para montar os abrigos. Base: compras da Prefeitura de Pelotas na enchente de 2024, proporcionais "
-                + "às casas atingidas. Colchão: 1 por pessoa no abrigo; lanche: 2 por pessoa por dia durante "
-                + dias + " dias.";
-    }
-
-    private static String descricaoFamilias(int dias, int intervalo) {
-        return "Para distribuir às famílias atingidas (8.000 em 2024, proporcionais às casas), durante " + dias
-                + " dias. Cesta básica, kit de higiene e 20 L de água por família a cada " + intervalo + " dias, "
-                + "1 kit de limpeza por casa e 2 lençóis por pessoa fora de casa (Portaria SDS-PE 2976/2025; "
-                + "baseadoEmEventos = 0). Cobertor, travesseiro e fralda: mediana do que as prefeituras do RS "
-                + "compraram por casa atingida em enchentes.";
     }
 
     /** n × taxa, arredondado para cima, com conta exata (BigDecimal). */

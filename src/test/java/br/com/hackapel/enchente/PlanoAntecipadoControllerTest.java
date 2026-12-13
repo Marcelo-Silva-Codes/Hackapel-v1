@@ -173,7 +173,9 @@ class PlanoAntecipadoControllerTest {
                 + "\"nivelSaoGoncaloM\":3.10}");
         assertThat(r.get("avisoInmet").asText()).isEqualTo("laranja");
         assertThat(r.get("nivelMaisProvavel").asInt()).isEqualTo(4);
-        assertThat(r.get("fontes").get(0).asText()).contains("São Gonçalo").contains("3,10");
+        // A resposta traz só os números: sem "fontes" e sem "descricao" nas listas.
+        assertThat(r.has("fontes")).isFalse();
+        assertThat(r.at("/niveis/3/abrigo").has("descricao")).isFalse();
     }
 
     @Test
@@ -181,7 +183,6 @@ class PlanoAntecipadoControllerTest {
         JsonNode r = pedirJson("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"vermelho\","
                 + "\"nivelSaoGoncaloM\":1.50}");
         assertThat(r.get("nivelMaisProvavel").asInt()).isEqualTo(4);
-        assertThat(r.get("fontes").get(0).asText()).doesNotContain("São Gonçalo a");
     }
 
     @Test

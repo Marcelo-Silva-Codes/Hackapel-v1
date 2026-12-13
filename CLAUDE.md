@@ -49,7 +49,7 @@ Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rod
 - Cada nível tem duas listas:
   - `abrigo`: compras de Pelotas 2024 × (casas ÷ 10.680). Só materiais com `codigo` no `application.yml` (a lona ficou de fora). Colchão e lanche usam `por-pessoa` (necessidade: 1 colchão e 2 lanches/dia por pessoa no abrigo); o lanche tem `por-dia` (× 15 dias).
   - `familiasAtingidas`: famílias atingidas (8.000 em 2024 × casas ÷ 10.680) × regra de cada item em `enchente.familias.itens`: Portaria SDS-PE 2976/2025 (cesta, kit de higiene e 20 L de água por família a cada 15 dias, kit de limpeza por casa, 2 lençóis por pessoa fora de casa) ou `taxa-rs` (cobertor, travesseiro e fralda: mediana das compras de prefeituras do RS em `dados/gerados/taxas_enchente.csv`, gerado por `scripts/calcular_taxas_enchente.py`; ≥ 5 eventos; água em litros; com P25/P75 de conferência).
-- O `nivelSaoGoncaloM` informado pode subir o `nivelMaisProvavel` (cortes em `enchente.regua-sao-goncalo`; 2,50 e 3,50 m são provisórios); a explicação vai em `fontes`. Entrada e saída não mudam: os refinamentos são só na conta.
+- O `nivelSaoGoncaloM` informado pode subir o `nivelMaisProvavel` (cortes em `enchente.regua-sao-goncalo`; 2,50 e 3,50 m são provisórios; o motivo vai só para o log). A resposta traz só números: sem `descricao` nem `fontes` (as fontes ficam em comentário no `application.yml`).
 - Código em `enchente/PlanoAntecipadoService.java`.
 
 ## Plano de resposta a enchente em Pelotas (cenários do mapa)

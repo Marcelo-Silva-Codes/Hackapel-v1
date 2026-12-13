@@ -10,8 +10,11 @@ import java.util.List;
  * @param nivelLagoaM       nível da Lagoa dos Patos informado (m), devolvido como veio
  * @param chuvaPrevistaMm   chuva prevista informada (mm), devolvida como veio
  * @param nivelMaisProvavel o nível do aviso informado pelo gestor, ou um mais grave se a régua do
- *                          São Gonçalo informada indicar (a explicação vai em "fontes"); os outros
- *                          níveis vêm junto para o caso de o previsto não se confirmar
+ *                          São Gonçalo informada indicar; os outros níveis vêm junto para o caso de
+ *                          o previsto não se confirmar
+ *
+ * A resposta traz só os números. De onde cada um vem (fontes e regras) está documentado nos
+ * comentários do application.yml e em docs/pendencias.md.
  */
 public record RespostaAntecipada(
         String municipio,
@@ -22,8 +25,7 @@ public record RespostaAntecipada(
         Double nivelLagoaM,
         Double chuvaPrevistaMm,
         int nivelMaisProvavel,
-        List<Nivel> niveis,
-        List<String> fontes) {
+        List<Nivel> niveis) {
 
     /**
      * @param cenario          descrição do cenário do mapa (null no verde)
@@ -39,7 +41,7 @@ public record RespostaAntecipada(
     /**
      * @param baseadoEmEventos quantos eventos reais sustentam a lista (o maior entre os materiais)
      */
-    public record Lista(String descricao, int baseadoEmEventos, List<Material> materiais) {
+    public record Lista(int baseadoEmEventos, List<Material> materiais) {
     }
 
     /**

@@ -31,8 +31,7 @@ public record EnchentePropriedades(
         List<String> fontes,
         List<Nivel> niveis,
         Familias familias,
-        ReguaSaoGoncalo reguaSaoGoncalo,
-        List<String> fontesAntecipada) {
+        ReguaSaoGoncalo reguaSaoGoncalo) {
 
     public record Abrigos(int quantidade, int microrregioesReferencia) {
     }

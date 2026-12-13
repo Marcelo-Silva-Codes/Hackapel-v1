@@ -119,10 +119,10 @@ enchente:
       - { codigo: travesseiro, regra: taxa-rs }
       - { codigo: fralda, regra: taxa-rs }
 
-  fontes-antecipada:
-    - "Casas de cada nível: CNEFE/IBGE 2022 x áreas baixas do Decreto Municipal 7.072/2025."
-    - "Abrigo: compras emergenciais da Prefeitura de Pelotas, mai–set/2024 (LicitaCon/TCE-RS), proporcionais às casas; pessoas em abrigos: 683 no pico (12/05/2024)."
-    - "Famílias atingidas: 8.000 famílias no Auxílio Reconstrução em 2024 (10.680 casas), proporcionais às casas do nível; 2,48 moradores por domicílio (IBGE, Censo 2022)."
-    - "Cesta, kit de higiene, kit de limpeza, água e lençol: Portaria GAB/SDS nº 2976/2025 (Defesa Civil de Pernambuco, art. 3º), para 15 dias com entrega a cada 15 dias."
-    - "Cobertor, travesseiro e fralda: mediana por casa atingida das compras emergenciais de prefeituras do RS em enchentes (LicitaCon × Atlas Digital de Desastres)."
-    - "Nível pela régua do São Gonçalo: atenção em 2,10 m (Prefeitura de Pelotas) e pico de 2024 em 3,04 m; os cortes de 2,50 m e 3,50 m são provisórios."
+  # --- Fontes da lista antecipada (não vão na resposta; ficam aqui para conferência) ---
+  # - Casas de cada nível: CNEFE/IBGE 2022 x áreas baixas do Decreto Municipal 7.072/2025.
+  # - Abrigo: compras emergenciais da Prefeitura de Pelotas, mai–set/2024 (LicitaCon/TCE-RS), proporcionais às casas; pessoas em abrigos: 683 no pico (12/05/2024).
+  # - Famílias atingidas: 8.000 famílias no Auxílio Reconstrução em 2024 (10.680 casas), proporcionais às casas do nível; 2,48 moradores por domicílio (IBGE, Censo 2022).
+  # - Cesta, kit de higiene, kit de limpeza, água e lençol: Portaria GAB/SDS nº 2976/2025 (Defesa Civil de Pernambuco, art. 3º), para 15 dias com entrega a cada 15 dias.
+  # - Cobertor, travesseiro e fralda: mediana por casa atingida das compras emergenciais de prefeituras do RS em enchentes (LicitaCon × Atlas Digital de Desastres).
+  # - Nível pela régua do São Gonçalo: atenção em 2,10 m (Prefeitura de Pelotas) e pico de 2024 em 3,04 m; os cortes de 2,50 m e 3,50 m são provisórios.
