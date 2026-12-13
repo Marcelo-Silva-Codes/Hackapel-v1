@@ -75,11 +75,16 @@ class PrevisaoControllerTest {
         assertThat(r.at("/casas/maximo").asLong()).isGreaterThanOrEqualTo(previsto);
         assertThat(previsto).isPositive();
 
-        // Materiais em ordem alfabética: lonas (2 por casa), telhas (40 por casa).
+        // Materiais em ordem alfabética. Telhas de vendaval: taxa do próprio tipo (39 eventos com compras).
         assertThat(r.at("/materiais/0/nome").asText()).isEqualTo("lonas");
         assertThat(r.at("/materiais/1/nome").asText()).isEqualTo("telhas");
-        assertThat(r.at("/materiais/1/previsto").asLong()).isEqualTo(previsto * 40);
-        assertThat(r.at("/avisoTaxas").asText()).contains("estimativas");
+        assertThat(r.at("/materiais/1/origemTaxa").asText()).isEqualTo("tipo");
+        assertThat(r.at("/materiais/1/eventosTaxa").asInt()).isEqualTo(39);
+        double taxaTelhas = r.at("/materiais/1/taxaPorCasa").asDouble();
+        assertThat(r.at("/materiais/1/previsto").asLong()).isEqualTo((long) Math.ceil(previsto * taxaTelhas));
+        // Lonas de vendaval: só 7 eventos -> usa a taxa geral.
+        assertThat(r.at("/materiais/0/origemTaxa").asText()).isEqualTo("geral");
+        assertThat(r.at("/avisoTaxas").asText()).contains("compras emergenciais reais");
 
         // 5 parecidos, todos vendavais (há milhares na base), do mais perto para o mais longe.
         JsonNode parecidos = r.get("eventosParecidos");

@@ -63,7 +63,7 @@ class ExplicacaoServiceTest {
                 .contains("Desalojados: 120")
                 .contains("EVENTOS PASSADOS MAIS PARECIDOS")
                 .contains("telhas")
-                .contains("estimativas");
+                .contains("compras reais");
         assertThat(ExplicacaoService.INSTRUCAO_SISTEMA).contains("SOMENTE números");
     }
 

@@ -17,11 +17,20 @@ public class PrevisaoController {
     private final ModeloPrevisao modelo;
     private final ServicoPrevisao servico;
     private final ExplicacaoService explicacao;
+    private final TaxasCompras taxas;
 
-    public PrevisaoController(ModeloPrevisao modelo, ServicoPrevisao servico, ExplicacaoService explicacao) {
+    public PrevisaoController(ModeloPrevisao modelo, ServicoPrevisao servico, ExplicacaoService explicacao,
+                              TaxasCompras taxas) {
         this.modelo = modelo;
         this.servico = servico;
         this.explicacao = explicacao;
+        this.taxas = taxas;
+    }
+
+    /** GET /api/previsao/taxas: a tabela de taxas de material por casa e de onde cada uma veio. */
+    @GetMapping("/taxas")
+    public java.util.List<TaxasCompras.Taxa> taxas() {
+        return taxas.tabela();
     }
 
     /**

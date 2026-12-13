@@ -18,9 +18,9 @@ public class ServicoPrevisao {
 
     private final ModeloPrevisao modelo;
     private final BuscadorEventosParecidos buscador;
-    private final TaxasMateriais taxas;
+    private final TaxasCompras taxas;
 
-    public ServicoPrevisao(ModeloPrevisao modelo, BuscadorEventosParecidos buscador, TaxasMateriais taxas) {
+    public ServicoPrevisao(ModeloPrevisao modelo, BuscadorEventosParecidos buscador, TaxasCompras taxas) {
         this.modelo = modelo;
         this.buscador = buscador;
         this.taxas = taxas;
@@ -39,8 +39,11 @@ public class ServicoPrevisao {
         double[] entradas = modelo.montador().vetor(tipo, regiao, pedido.desalojados(), pedido.desabrigados());
         Faixa casas = modelo.prever(entradas);
 
+        // Cada material usa a taxa do tipo do evento (ou a geral, se o tipo tem poucas compras).
         List<Material> materiais = new ArrayList<>();
-        taxas.taxa().forEach((nome, taxa) -> materiais.add(Material.de(nome, taxa, casas)));
+        for (String material : taxas.materiais()) {
+            materiais.add(Material.de(taxas.taxa(material, tipo), casas));
+        }
 
         double cobertura = modelo.validacao().coberturaFaixa();
         String comoLer = String.format(Locale.of("pt", "BR"),
@@ -50,7 +53,7 @@ public class ServicoPrevisao {
                 casas.previsto(), casas.minimo(), casas.maximo(), 100 * cobertura);
 
         return new RespostaPrevisao(tipo, regiao, pedido.desalojados(), pedido.desabrigados(),
-                casas, cobertura, comoLer, materiais, TaxasMateriais.AVISO,
+                casas, cobertura, comoLer, materiais, TaxasCompras.AVISO,
                 buscador.buscar(tipo, entradas, QUANTIDADE_PARECIDOS));
     }
 }

@@ -8,7 +8,7 @@ import br.com.hackapel.previsao.PedidoPrevisao;
 import br.com.hackapel.previsao.Peso;
 import br.com.hackapel.previsao.RespostaPrevisao;
 import br.com.hackapel.previsao.ServicoPrevisao;
-import br.com.hackapel.previsao.TaxasMateriais;
+import br.com.hackapel.previsao.TaxasCompras;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -54,7 +54,7 @@ public class ExplicacaoService {
             1. O que a previsão diz: casas previstas e a faixa de mínimo e máximo.
             2. Por que a faixa é larga e quanto o modelo costuma errar.
             3. O que mais pesou na estimativa e como os eventos passados parecidos se comparam.
-            4. Os materiais sugeridos, lembrando que as taxas por casa são estimativas a confirmar.
+            4. Os materiais sugeridos, dizendo de onde vem a taxa por casa e que ela deve ser confirmada.
             """;
 
     /** Números no texto: 1874, 1.874, 0,74, 2024... */
@@ -128,12 +128,16 @@ public class ExplicacaoService {
         }
         s.append('\n');
 
-        s.append("MATERIAIS SUGERIDOS (casas × taxa por casa)\n");
+        s.append("MATERIAIS SUGERIDOS (casas × taxa por casa, taxa vinda de compras reais)\n");
         for (Material m : p.materiais()) {
             s.append("- ").append(m.nome()).append(": ").append(m.previsto())
-                    .append(" (faixa de ").append(m.minimo()).append(" a ").append(m.maximo()).append(")\n");
+                    .append(" (faixa de ").append(m.minimo()).append(" a ").append(m.maximo()).append("); taxa de ")
+                    .append(String.format(java.util.Locale.of("pt", "BR"), "%.2f", m.taxaPorCasa()))
+                    .append(" por casa, mediana de ").append(m.eventosTaxa()).append(" eventos")
+                    .append(m.origemTaxa().equals("tipo") ? " do mesmo tipo" : " de todos os tipos (poucos do mesmo tipo)")
+                    .append('\n');
         }
-        s.append("- Aviso: ").append(TaxasMateriais.AVISO).append('\n');
+        s.append("- Aviso: ").append(TaxasCompras.AVISO).append('\n');
         return s.toString();
     }
 
