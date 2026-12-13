@@ -1,0 +1,11 @@
+material,categoria,unidade,taxa_por_casa,eventos,anos,exemplo
+colchao,dormitorio,UN,1.0000,21,2022:1 2023:1 2024:17 2025:2,LENÇOL P/ COLCHÃO SOLTEIRO Lençol solteiro
+cobertor,dormitorio,UN,0.7755,10,2022:1 2024:8 2025:1,COBERTOR Manta/coberta (casal)
+travesseiro,dormitorio,UN,1.2112,10,2022:1 2024:7 2025:2,TRAVESSEIRO
+lencol,dormitorio,UN,0.5618,5,2024:5,"Lençol de solteiro (JOGO), 02 peças (1 lençol com elástico e 1 fronha), em algodão, mínimo 150 fios, em estampa ou liso."
+cesta_basica,alimentacao,UN,3.1034,27,2017:1 2023:1 2024:22 2025:3,Cesta Básica
+agua_mineral,alimentacao,UN,0.5800,5,2024:3 2025:2,AGUA MINERAL 500ML S/GÁS
+kit_higiene,higiene,UN,2.0000,17,2023:1 2024:15 2025:1,"KIT HIGIENE PESSOAL Contém: 11 sabonetes, 12 pacotes com duas unid de papel higiênico, 2 unid de creme dental, 4 unid es"
+fralda,higiene,UN,32.6383,12,2016:1 2017:1 2020:1 2024:7 2025:2,"FRALDA DESCARTAVEL INFANTIL EXTRA GRANDE (GG), com barreiras laterais antivazamento impermeáveis de ponta a ponta da fra"
+kit_limpeza,limpeza,UN,0.9929,19,2020:1 2023:1 2024:15 2025:2,Kit de limpeza e higienização-* Uma barra sólida de sabão de 200 gramas; * Um sabão em pó de 1 kg; * Um detergente 500 m
+caixa_dagua,estrutura_abrigo,UN,0.0026,2,2024:2,CAIXA DE ÁGUA COM REFORÇO

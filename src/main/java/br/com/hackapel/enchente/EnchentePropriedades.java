@@ -27,7 +27,10 @@ public record EnchentePropriedades(
         Abrigos abrigos,
         Referencia referencia,
         List<MaterialReferencia> materiais,
-        List<String> fontes) {
+        List<String> fontes,
+        List<Nivel> niveis,
+        Familias familias,
+        List<String> fontesAntecipada) {
 
     public record Abrigos(int quantidade, int microrregioesReferencia) {
     }
@@ -36,7 +39,19 @@ public record EnchentePropriedades(
     public record Referencia(int casas, int pessoasEmAbrigos, int pessoasForaDeCasa, int familiasAtingidas) {
     }
 
-    /** Quantidade comprada em 2024 de um material. */
-    public record MaterialReferencia(String categoria, String material, long quantidade, String unidade) {
+    /**
+     * Quantidade comprada em 2024 de um material.
+     * codigo/categoriaCodigo: nomes usados na lista antecipada; material sem código fica fora dela.
+     */
+    public record MaterialReferencia(String categoria, String material, long quantidade, String unidade,
+                                     String codigo, String categoriaCodigo) {
+    }
+
+    /** Nível de aviso (1 verde a 5 roxo) e o cenário do mapa que ele representa ("" = sem casas). */
+    public record Nivel(int nivel, String cor, String nome, String cenario) {
+    }
+
+    /** Materiais para as famílias atingidas, com taxa por casa vinda das compras do RS. */
+    public record Familias(String arquivoTaxas, int minEventos, List<String> materiais) {
     }
 }

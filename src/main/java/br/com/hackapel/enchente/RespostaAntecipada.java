@@ -1,0 +1,43 @@
+package br.com.hackapel.enchente;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * Resposta do POST /api/previsao/antecipada: a lista de compras de cada nível de severidade.
+ *
+ * @param nivelMaisProvavel o nível informado pelo gestor (a lista principal); os outros níveis vêm
+ *                          junto para o caso de o previsto não se confirmar
+ */
+public record RespostaAntecipada(
+        String municipio,
+        String tipo,
+        LocalDate data,
+        String avisoInmet,
+        int nivelMaisProvavel,
+        List<Nivel> niveis,
+        List<String> fontes) {
+
+    /**
+     * @param cenario          descrição do cenário do mapa (null no verde)
+     * @param casas            casas atingidas no cenário (contagem exata no mapa)
+     * @param pessoasEmAbrigos 683 pessoas de 2024 × casas ÷ 10.680, para cima
+     * @param abrigo           o que montar nos abrigos (base: Pelotas 2024)
+     * @param familiasAtingidas o que distribuir às famílias (base: prefeituras do RS)
+     */
+    public record Nivel(int nivel, String cor, String nome, String cenario, int casas, long pessoasEmAbrigos,
+                        Lista abrigo, Lista familiasAtingidas) {
+    }
+
+    /**
+     * @param baseadoEmEventos quantos eventos reais sustentam a lista (o maior entre os materiais)
+     */
+    public record Lista(String descricao, int baseadoEmEventos, List<Material> materiais) {
+    }
+
+    /**
+     * @param baseadoEmEventos eventos reais por trás da taxa deste material
+     */
+    public record Material(String categoria, String material, long quantidade, String unidade, int baseadoEmEventos) {
+    }
+}

@@ -7,6 +7,8 @@ __pycache__/
 
 # Dados brutos: grandes demais para o git. Os CSVs gerados a partir deles (dados/gerados/) são versionados.
 dados/*.xlsx
+dados/*.zip
+dados/*.pdf
 dados/atlas/
 dados/pelotas/
 dados/licitacon/

@@ -30,6 +30,18 @@ Tudo o que ainda é estimativa, mock ou dado faltante fica registrado aqui.
 - **Escolas estaduais abaixo de 4 m:** 10 (sem número oficial para conferir).
 - **Abrigos:** a escolha considera só a localização (fora da área abaixo de 4 m e perto das microrregiões mais atingidas). Faltam capacidade, cozinha, banheiros e acessibilidade de cada escola.
 
+## Lista antecipada por nível (`POST /api/previsao/antecipada`)
+
+- **Duas bases diferentes:**
+  - `abrigo` vem do que Pelotas comprou para os abrigos em 2024 (ex.: 0,016 colchão por casa);
+  - `familiasAtingidas` vem do que prefeituras do RS distribuíram às famílias (ex.: 1 colchão por casa, para repor perdas).
+  - Por isso ficam em listas separadas. Os números do RS são grandes (ex.: 3,1 cestas básicas por casa) porque incluem entregas repetidas ao longo de semanas.
+- **As taxas do RS são por casa atingida, não por família ou pessoa:** o Atlas só registra casas.
+- **Poucos eventos:** água mineral e lençol (5 eventos cada). A caixa d'água (2 eventos) ficou fora, pelo mínimo de 5.
+- **Fralda:** contada em unidades (UN), porque UN é a unidade mais comum. As 95 compras em pacote (PAC) não entram na conta.
+- **Níveis → cenários:** amarelo = 0–2 m fora do dique; laranja = abaixo de 4 m fora do dique; vermelho = igual a 2024; roxo = abaixo de 4 m com o dique falhando. A correspondência foi definida pela equipe e precisa ser validada com a Defesa Civil.
+- **Materiais excluídos:** telha, madeira, prego e lona não são materiais de enchente (decisão da equipe).
+
 ## Mocks
 
 Nenhum até agora.

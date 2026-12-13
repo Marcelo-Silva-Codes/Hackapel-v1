@@ -39,8 +39,19 @@ Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rod
 | `scripts/gerar_inmet_diario.py` | `inmet_diario.csv` (dia de Brasília; fora do git, grande) e `inmet_estacoes.csv` |
 | `curl -o dados/gerados/municipios_coordenadas.csv https://raw.githubusercontent.com/kelvins/municipios-brasileiros/main/csv/municipios.csv` | coordenadas dos municípios |
 | `scripts/gerar_eventos_clima.py` | `eventos_com_clima.csv` (4.706 eventos com estação a até 50 km e chuva/rajada de 3 dias) |
+| `scripts/gerar_enchente.py` | `enchente_cenarios.csv`, `enchente_microrregioes.csv`, `enchente_equipamentos.csv`, `enchente_camadas.geojson` |
+| `scripts/calcular_taxas_enchente.py` | `taxas_enchente.csv` (materiais para famílias atingidas, por casa, compras de prefeituras do RS em enchentes) |
 
-## Plano de resposta a enchente em Pelotas (funcionalidade principal)
+## Lista de compras por nível de severidade (o que o sistema entrega no fim)
+
+- `POST /api/previsao/antecipada` com `{"tipo":"enchente","data":"AAAA-MM-DD","avisoInmet":"laranja"}`. Só enchente em Pelotas.
+- Devolve os 5 níveis (verde, amarelo, laranja, vermelho, roxo); `nivelMaisProvavel` = o aviso informado. Cada nível = um cenário do mapa (`enchente.niveis` no `application.yml`), com casas exatas.
+- Cada nível tem duas listas:
+  - `abrigo`: compras de Pelotas 2024 × (casas ÷ 10.680). Só materiais com `codigo` no `application.yml` (a lona ficou de fora).
+  - `familiasAtingidas`: casas × taxa por casa de `dados/gerados/taxas_enchente.csv`, gerado por `scripts/calcular_taxas_enchente.py` (mediana das compras de prefeituras do RS em enchentes; só materiais com ≥ 5 eventos).
+- Código em `enchente/PlanoAntecipadoService.java`.
+
+## Plano de resposta a enchente em Pelotas (cenários do mapa)
 
 - `python scripts/gerar_enchente.py`: cruza os 165.896 domicílios com as áreas baixas (Decreto 7.072/2025, KML em `dados/pelotas/`) e as 107 microrregiões; localiza UBS, escolas e hospitais. **Confere os números da apresentação oficial e para se algum não bater.** Gera `dados/gerados/enchente_*.csv` e `enchente_camadas.geojson`.
 - Geometria (ponto em polígono com buracos, haversine) em `scripts/geometria.py`; testes: `python -m unittest discover -s scripts -p "test_*.py"`.
