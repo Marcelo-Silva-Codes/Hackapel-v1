@@ -1,3 +1,9 @@
+# Origens que podem chamar a API pelo navegador (CORS): o front S.U.P.R.I. (pasta front/) em
+# desenvolvimento, na porta 5173. Se o front mudar de endereço, acrescentar aqui (separado por vírgula:
+# o @Value lê uma linha de texto, não uma lista YAML).
+cors:
+  origens: http://localhost:5173,http://127.0.0.1:5173
+
 # ===================== PLANO DE RESPOSTA A ENCHENTE EM PELOTAS =====================
 # Fica em .yml (e não no application.properties) porque o Spring lê .yml em UTF-8: os nomes dos
 # materiais e as fontes têm acento.

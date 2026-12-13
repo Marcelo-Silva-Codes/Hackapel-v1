@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  CATALOGO,
+  NIVEIS,
+  cruzarPrevisaoComEstoque,
+  estoqueBaixo,
+  interpretarPlano,
+  montarPedidoPrevisao,
+  normalizarNome,
+  planoLocal,
+} from "@/lib/supri/dominio";
+
+describe("níveis de resposta", () => {
+  it("têm as casas e pessoas definidas para cada um dos 5 níveis", () => {
+    expect(NIVEIS.map((n) => [n.id, n.casas, n.pessoas])).toEqual([
+      ["verde", 0, 0],
+      ["amarelo", 2480, 159],
+      ["laranja", 5861, 375],
+      ["vermelho", 10680, 683],
+      ["roxo", 38166, 2441],
+    ]);
+  });
+
+  it("geram plano local com os 18 materiais divididos em abrigo e famílias", () => {
+    const plano = planoLocal("laranja");
+    expect(plano.nivelMaisProvavel).toBe("laranja");
+    expect(plano.niveis.map((x) => x.id)).toEqual(NIVEIS.map((x) => x.id));
+    for (const nivel of plano.niveis.slice(1)) {
+      expect([...nivel.abrigo, ...nivel.familias].map((i) => i.material)).toEqual(
+        CATALOGO.map((m) => m.chave),
+      );
+    }
+    // Verde: nada a comprar.
+    expect(plano.niveis[0]!.abrigo).toEqual([]);
+    expect(plano.niveis[0]!.familias).toEqual([]);
+  });
+
+  it("usam os mesmos números do servidor quando a API não responde", () => {
+    const plano = planoLocal("vermelho");
+    const qtd = (nivel: number, material: string) => {
+      const x = plano.niveis[nivel]!;
+      return [...x.abrigo, ...x.familias].find((i) => i.material === material)?.quantidade;
+    };
+    expect(qtd(1, "colchao")).toBe(159);
+    expect(qtd(2, "cesta_basica")).toBe(4391);
+    expect(qtd(3, "lanche")).toBe(20490);
+    expect(qtd(3, "fralda")).toBe(1812);
+    expect(qtd(4, "travesseiro")).toBe(7148);
+  });
+});
+
+describe("cruzamento previsão x estoque", () => {
+  it("normaliza nomes com trim e maiúsculas", () => {
+    expect(normalizarNome("  colchao ")).toBe("COLCHAO");
+  });
+
+  it("calcula quanto falta comprar e nunca fica negativo", () => {
+    const linhas = cruzarPrevisaoComEstoque(
+      [
+        { material: "colchao", quantidade: 159 },
+        { material: "cobertor", quantidade: 100 },
+        { material: "fralda", quantidade: 50 },
+      ],
+      [
+        { id: "1", nome: " Colchao ", unidade: "un", quantidadeAtual: 120, estoqueMinimo: 10 },
+        { id: "2", nome: "COBERTOR", unidade: "un", quantidadeAtual: 300, estoqueMinimo: 10 },
+      ],
+    );
+    expect(linhas.map((l) => [l.saldo, l.falta, l.cadastrado])).toEqual([
+      [120, 39, true],
+      [300, 0, true],
+      [0, 50, false],
+    ]);
+  });
+});
+
+describe("estoque mínimo", () => {
+  it("destaca quando a quantidade atual é menor ou igual ao mínimo", () => {
+    expect(estoqueBaixo({ quantidadeAtual: 10, estoqueMinimo: 10 })).toBe(true);
+    expect(estoqueBaixo({ quantidadeAtual: 9, estoqueMinimo: 10 })).toBe(true);
+    expect(estoqueBaixo({ quantidadeAtual: 11, estoqueMinimo: 10 })).toBe(false);
+  });
+});
+
+describe("leitura da previsão do servidor", () => {
+  // Trecho real da resposta de POST /api/previsao/antecipada (laranja + São Gonçalo a 3,10 m).
+  const resposta = {
+    municipio: "Pelotas",
+    avisoInmet: "laranja",
+    nivelSaoGoncaloM: 3.1,
+    nivelMaisProvavel: 4,
+    niveis: [
+      {
+        nivel: 3,
+        cor: "laranja",
+        cenario: "Abaixo de 4 m, fora do dique (dique segura)",
+        casas: 5861,
+        pessoasEmAbrigos: 375,
+        abrigo: {
+          baseadoEmEventos: 1,
+          materiais: [
+            { categoria: "dormitorio", material: "colchao", quantidade: 375, unidade: "UN" },
+          ],
+        },
+        familiasAtingidas: {
+          baseadoEmEventos: 0,
+          materiais: [
+            { categoria: "alimentacao", material: "agua_mineral", quantidade: 87820, unidade: "L" },
+          ],
+        },
+      },
+    ],
+  };
+
+  it("lê os níveis com as duas listas e o nível mais provável", () => {
+    const plano = interpretarPlano(resposta);
+    expect(plano?.nivelMaisProvavel).toBe("vermelho"); // 4 = vermelho (subiu pela régua)
+    expect(plano?.niveis).toEqual([
+      {
+        id: "laranja",
+        casas: 5861,
+        pessoasEmAbrigos: 375,
+        cenario: "Abaixo de 4 m, fora do dique (dique segura)",
+        abrigo: [{ material: "colchao", quantidade: 375, unidade: "UN" }],
+        familias: [{ material: "agua_mineral", quantidade: 87820, unidade: "L" }],
+      },
+    ]);
+  });
+
+  it("recusa respostas em outro formato", () => {
+    expect(interpretarPlano([{ material: "colchao", quantidade: 5 }])).toBeNull();
+    expect(interpretarPlano({ nada: "aqui" })).toBeNull();
+  });
+
+  it("mostra a unidade da previsão (água em litros) mesmo com o estoque em outra unidade", () => {
+    const [linha] = cruzarPrevisaoComEstoque(
+      [{ material: "agua_mineral", quantidade: 100, unidade: "L" }],
+      [{ id: "1", nome: "AGUA_MINERAL", unidade: "UN", quantidadeAtual: 30, estoqueMinimo: 0 }],
+    );
+    expect(linha?.unidade).toBe("L");
+    expect(linha?.falta).toBe(70);
+  });
+});
+
+describe("pedido da previsão antecipada", () => {
+  it("envia exatamente os campos preenchidos pelo gestor no formulário", () => {
+    expect(
+      montarPedidoPrevisao({
+        data: "2026-12-15",
+        aviso: "amarelo",
+        nivelSaoGoncaloM: 2.1,
+        nivelLagoaM: 1.8,
+        chuvaPrevistaMm: 75,
+      }),
+    ).toEqual({
+      tipo: "enchente",
+      data: "2026-12-15",
+      avisoInmet: "amarelo",
+      nivelSaoGoncaloM: 2.1,
+      nivelLagoaM: 1.8,
+      chuvaPrevistaMm: 75,
+    });
+  });
+});

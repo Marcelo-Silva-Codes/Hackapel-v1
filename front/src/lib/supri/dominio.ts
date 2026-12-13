@@ -1,0 +1,300 @@
+// Regras de domínio do S.U.P.R.I. (puras, sem rede): níveis de resposta, leitura do plano
+// devolvido pelo back-end, plano local de demonstração e cruzamento previsão x estoque.
+
+export const normalizarNome = (nome: string): string => nome.trim().toUpperCase();
+
+export type NivelId = "verde" | "amarelo" | "laranja" | "vermelho" | "roxo";
+
+export interface NivelResposta {
+  id: NivelId;
+  rotulo: string;
+  /** Situação que o nível representa, mostrada entre parênteses no seletor. */
+  descricao: string;
+  casas: number;
+  pessoas: number;
+}
+
+// Casas de cada nível (mapa de cotas, Decreto 7.072/2025 × CNEFE/IBGE) e pessoas em abrigos
+// (683 de 2024, proporcionais às casas). São os mesmos números do back-end.
+export const NIVEIS: readonly NivelResposta[] = [
+  { id: "verde", rotulo: "Verde", descricao: "Normalidade", casas: 0, pessoas: 0 },
+  { id: "amarelo", rotulo: "Amarelo", descricao: "Moderado", casas: 2480, pessoas: 159 },
+  { id: "laranja", rotulo: "Laranja", descricao: "Alto", casas: 5861, pessoas: 375 },
+  { id: "vermelho", rotulo: "Vermelho", descricao: "Muito Alto", casas: 10680, pessoas: 683 },
+  { id: "roxo", rotulo: "Roxo", descricao: "Extremo", casas: 38166, pessoas: 2441 },
+];
+
+export const NIVEL_PADRAO: NivelResposta = NIVEIS[1]!;
+
+export const rotuloCompleto = (nivel: NivelResposta): string =>
+  `${nivel.rotulo} (${nivel.descricao})`;
+
+/** O que o gestor informa no formulário antes de calcular a previsão. */
+export interface ConsultaPrevisao {
+  data: string;
+  aviso: NivelId;
+  nivelSaoGoncaloM: number;
+  nivelLagoaM: number;
+  chuvaPrevistaMm: number;
+}
+
+/** Corpo exato de POST /previsao/antecipada. */
+export function montarPedidoPrevisao(consulta: ConsultaPrevisao) {
+  return {
+    tipo: "enchente",
+    data: consulta.data,
+    avisoInmet: consulta.aviso,
+    nivelSaoGoncaloM: consulta.nivelSaoGoncaloM,
+    nivelLagoaM: consulta.nivelLagoaM,
+    chuvaPrevistaMm: consulta.chuvaPrevistaMm,
+  };
+}
+
+export function buscarNivel(id: string | undefined): NivelResposta {
+  return NIVEIS.find((n) => n.id === id) ?? NIVEL_PADRAO;
+}
+
+// ---- plano por nível ---------------------------------------------------------------
+
+/** As duas listas que o back-end devolve em cada nível. */
+export type ListaId = "abrigo" | "familias";
+
+export interface ItemPrevisao {
+  material: string;
+  quantidade: number;
+  /** Unidade informada pelo back-end (ex.: "L" para água, "PAC" para fralda). */
+  unidade?: string;
+}
+
+export interface PlanoNivel {
+  id: NivelId;
+  casas: number;
+  pessoasEmAbrigos: number;
+  /** Descrição do cenário do mapa (null no verde). */
+  cenario: string | null;
+  /** Para montar os abrigos. */
+  abrigo: ItemPrevisao[];
+  /** Para entregar às famílias atingidas. */
+  familias: ItemPrevisao[];
+}
+
+/** Resposta do back-end: os 5 níveis e o mais provável (o aviso, ou mais grave pela régua do São Gonçalo). */
+export interface PlanoAntecipado {
+  nivelMaisProvavel: NivelId;
+  niveis: PlanoNivel[];
+}
+
+interface MaterialCatalogo {
+  chave: string;
+  rotulo: string;
+  unidade: string;
+  lista: ListaId;
+  /** Quantidade em cada nível: amarelo, laranja, vermelho, roxo (verde é 0). */
+  porNivel: readonly [number, number, number, number];
+}
+
+const m = (
+  lista: ListaId,
+  chave: string,
+  rotulo: string,
+  unidade: string,
+  ...porNivel: [number, number, number, number]
+): MaterialCatalogo => ({ chave, rotulo, unidade, lista, porNivel });
+
+// Os 18 materiais, com as quantidades que o back-end devolve hoje (POST /previsao/antecipada).
+// Usadas só quando a API não responde (modo de demonstração). Se as regras do back mudarem,
+// atualizar aqui também.
+export const CATALOGO: readonly MaterialCatalogo[] = [
+  // Abrigo: compras de Pelotas em 2024 proporcionais às casas; colchão 1 por pessoa; lanche 2 por pessoa por dia × 15 dias.
+  m("abrigo", "colchao", "Colchão", "UN", 159, 375, 683, 2441),
+  m("abrigo", "lanche", "Lanche", "UN", 4770, 11250, 20490, 73230),
+  m("abrigo", "sabao_em_po", "Sabão em pó", "UN", 233, 549, 1000, 3574),
+  m("abrigo", "agua_sanitaria_2l", "Água sanitária 2 L", "GAL", 233, 549, 1000, 3574),
+  m("abrigo", "detergente", "Detergente", "UN", 233, 549, 1000, 3574),
+  m("abrigo", "pano_limpeza", "Pano de limpeza", "UN", 233, 549, 1000, 3574),
+  m("abrigo", "esponja", "Esponja", "PAC", 465, 1098, 2000, 7148),
+  m("abrigo", "gas_glp_13kg", "Gás GLP 13 kg", "UN", 24, 55, 100, 358),
+  m("abrigo", "chuveiro", "Chuveiro", "UN", 24, 55, 100, 358),
+  m("abrigo", "bota_borracha", "Bota de borracha", "PAR", 24, 55, 100, 358),
+  // Famílias atingidas: Portaria SDS-PE 2976/2025, pessoas fora de casa e bebês de 0 a 2 anos.
+  m("familias", "cesta_basica", "Cesta básica", "UN", 1858, 4391, 8000, 28589),
+  m("familias", "agua_mineral", "Água mineral", "L", 37160, 87820, 160000, 571780),
+  m("familias", "kit_higiene", "Kit de higiene", "UN", 1858, 4391, 8000, 28589),
+  m("familias", "kit_limpeza", "Kit de limpeza", "UN", 1858, 4391, 8000, 28589),
+  m("familias", "lencol", "Lençol", "UN", 930, 2196, 4000, 14296),
+  m("familias", "cobertor", "Cobertor", "UN", 465, 1098, 2000, 7148),
+  m("familias", "travesseiro", "Travesseiro", "UN", 465, 1098, 2000, 7148),
+  m("familias", "fralda", "Fralda", "PAC", 423, 996, 1812, 6471),
+];
+
+const INDICE_NIVEL: Record<NivelId, number> = {
+  verde: -1,
+  amarelo: 0,
+  laranja: 1,
+  vermelho: 2,
+  roxo: 3,
+};
+
+const CATALOGO_POR_NOME = new Map(CATALOGO.map((mat) => [normalizarNome(mat.chave), mat]));
+
+export function rotuloMaterial(nome: string): string {
+  return CATALOGO_POR_NOME.get(normalizarNome(nome))?.rotulo ?? nome.trim();
+}
+
+/** Plano local (mesmos números do back-end), usado quando a API não responde. */
+export function planoLocal(aviso: NivelId): PlanoAntecipado {
+  const itens = (nivel: NivelId, lista: ListaId): ItemPrevisao[] => {
+    const i = INDICE_NIVEL[nivel];
+    if (i < 0) return []; // verde: nada a comprar
+    return CATALOGO.filter((mat) => mat.lista === lista).map((mat) => ({
+      material: mat.chave,
+      quantidade: mat.porNivel[i] ?? 0,
+      unidade: mat.unidade,
+    }));
+  };
+  return {
+    nivelMaisProvavel: aviso,
+    niveis: NIVEIS.map((n) => ({
+      id: n.id,
+      casas: n.casas,
+      pessoasEmAbrigos: n.pessoas,
+      cenario: null,
+      abrigo: itens(n.id, "abrigo"),
+      familias: itens(n.id, "familias"),
+    })),
+  };
+}
+
+function lerItens(lista: unknown): ItemPrevisao[] {
+  const materiais = ehRegistro(lista) ? lista["materiais"] : null;
+  if (!Array.isArray(materiais)) return [];
+  const itens: ItemPrevisao[] = [];
+  for (const bruto of materiais) {
+    if (!ehRegistro(bruto)) continue;
+    const material = primeiroTexto(bruto, ["material"]);
+    const quantidade = comoNumero(bruto["quantidade"]);
+    if (material === null || quantidade === null) continue;
+    const unidade = primeiroTexto(bruto, ["unidade"]);
+    itens.push(unidade === null ? { material, quantidade } : { material, quantidade, unidade });
+  }
+  return itens;
+}
+
+/**
+ * Lê a resposta do back-end (POST /previsao/antecipada):
+ * { nivelMaisProvavel: 1..5, niveis: [{ cor, casas, pessoasEmAbrigos, cenario, abrigo: {materiais}, familiasAtingidas: {materiais} }] }.
+ * Devolve null se o formato não for esse.
+ */
+export function interpretarPlano(json: unknown): PlanoAntecipado | null {
+  if (!ehRegistro(json) || !Array.isArray(json["niveis"])) return null;
+  const niveis: PlanoNivel[] = [];
+  for (const bruto of json["niveis"]) {
+    if (!ehRegistro(bruto)) continue;
+    const nivel = NIVEIS.find((n) => n.id === primeiroTexto(bruto, ["cor"]));
+    if (!nivel) continue;
+    niveis.push({
+      id: nivel.id,
+      casas: comoNumero(bruto["casas"]) ?? nivel.casas,
+      pessoasEmAbrigos: comoNumero(bruto["pessoasEmAbrigos"]) ?? nivel.pessoas,
+      cenario: primeiroTexto(bruto, ["cenario"]),
+      abrigo: lerItens(bruto["abrigo"]),
+      familias: lerItens(bruto["familiasAtingidas"]),
+    });
+  }
+  if (niveis.length === 0) return null;
+  // nivelMaisProvavel vem como número (1 = verde ... 5 = roxo).
+  const indice = comoNumero(json["nivelMaisProvavel"]);
+  const maisProvavel = indice !== null ? NIVEIS[indice - 1] : undefined;
+  return { nivelMaisProvavel: maisProvavel?.id ?? niveis[0]!.id, niveis };
+}
+
+// ---- estoque -----------------------------------------------------------------------
+
+export interface Material {
+  id: string;
+  nome: string;
+  unidade: string;
+  quantidadeAtual: number;
+  estoqueMinimo: number;
+}
+
+export const estoqueBaixo = (m: Pick<Material, "quantidadeAtual" | "estoqueMinimo">): boolean =>
+  m.quantidadeAtual <= m.estoqueMinimo;
+
+export interface LinhaPlano {
+  chave: string;
+  rotulo: string;
+  unidade: string;
+  necessario: number;
+  saldo: number;
+  falta: number;
+  cadastrado: boolean;
+}
+
+/** Cruza cada material previsto com o saldo em estoque (nomes normalizados). */
+export function cruzarPrevisaoComEstoque(
+  previsao: readonly ItemPrevisao[],
+  materiais: readonly Material[],
+): LinhaPlano[] {
+  const saldos = new Map<string, { saldo: number; unidade: string }>();
+  for (const m of materiais) {
+    const chave = normalizarNome(m.nome);
+    const anterior = saldos.get(chave);
+    saldos.set(chave, {
+      saldo: (anterior?.saldo ?? 0) + m.quantidadeAtual,
+      unidade: anterior?.unidade ?? m.unidade,
+    });
+  }
+  return previsao.map((item) => {
+    const chave = normalizarNome(item.material);
+    const estoque = saldos.get(chave);
+    const saldo = estoque?.saldo ?? 0;
+    return {
+      chave,
+      rotulo: rotuloMaterial(item.material),
+      // Unidade: a da previsão (back-end) primeiro, para o "necessário" sair na unidade certa.
+      unidade: item.unidade || estoque?.unidade || (CATALOGO_POR_NOME.get(chave)?.unidade ?? ""),
+      necessario: item.quantidade,
+      saldo,
+      falta: Math.max(0, item.quantidade - saldo),
+      cadastrado: estoque !== undefined,
+    };
+  });
+}
+
+// ---- leitura de JSON ---------------------------------------------------------------
+
+export const ehRegistro = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+export function comoNumero(v: unknown): number | null {
+  const n =
+    typeof v === "number"
+      ? v
+      : typeof v === "string" && v.trim() !== ""
+        ? Number(v.replace(",", "."))
+        : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+export function primeiroTexto(
+  r: Record<string, unknown>,
+  chaves: readonly string[],
+): string | null {
+  for (const c of chaves) {
+    const v = r[c];
+    if (typeof v === "string" && v.trim() !== "") return v;
+  }
+  return null;
+}
+
+export function primeiroNumero(
+  r: Record<string, unknown>,
+  chaves: readonly string[],
+): number | null {
+  for (const c of chaves) {
+    const n = comoNumero(r[c]);
+    if (n !== null) return n;
+  }
+  return null;
+}
