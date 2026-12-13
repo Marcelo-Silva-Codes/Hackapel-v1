@@ -9,8 +9,9 @@ import java.util.List;
  * @param nivelSaoGoncaloM  nível do Canal São Gonçalo informado pelo gestor (m), devolvido como veio
  * @param nivelLagoaM       nível da Lagoa dos Patos informado (m), devolvido como veio
  * @param chuvaPrevistaMm   chuva prevista informada (mm), devolvida como veio
- * @param nivelMaisProvavel o nível informado pelo gestor (a lista principal); os outros níveis vêm
- *                          junto para o caso de o previsto não se confirmar
+ * @param nivelMaisProvavel o nível do aviso informado pelo gestor, ou um mais grave se a régua do
+ *                          São Gonçalo informada indicar (a explicação vai em "fontes"); os outros
+ *                          níveis vêm junto para o caso de o previsto não se confirmar
  */
 public record RespostaAntecipada(
         String municipio,
@@ -42,7 +43,8 @@ public record RespostaAntecipada(
     }
 
     /**
-     * @param baseadoEmEventos eventos reais por trás da taxa deste material
+     * @param baseadoEmEventos eventos reais por trás da taxa deste material (0 = quantidade vem de norma,
+     *                         como a Portaria SDS-PE 2976/2025, e não de eventos passados)
      */
     public record Material(String categoria, String material, long quantidade, String unidade, int baseadoEmEventos) {
     }

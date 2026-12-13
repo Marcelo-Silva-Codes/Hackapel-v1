@@ -2,6 +2,7 @@ package br.com.hackapel.enchente;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -30,6 +31,7 @@ public record EnchentePropriedades(
         List<String> fontes,
         List<Nivel> niveis,
         Familias familias,
+        ReguaSaoGoncalo reguaSaoGoncalo,
         List<String> fontesAntecipada) {
 
     public record Abrigos(int quantidade, int microrregioesReferencia) {
@@ -44,16 +46,46 @@ public record EnchentePropriedades(
      * codigo/categoriaCodigo: nomes usados na lista antecipada; material sem código fica fora dela.
      * porPessoa: se preenchido, a lista antecipada usa NECESSIDADE = pessoas no abrigo × porPessoa
      *            (ex.: 1 colchão por pessoa), e não a proporção da compra de 2024.
+     * porDia:    se true, a necessidade ainda é multiplicada pelos dias de atendimento (ex.: lanche).
      */
     public record MaterialReferencia(String categoria, String material, long quantidade, String unidade,
-                                     String codigo, String categoriaCodigo, Integer porPessoa) {
+                                     String codigo, String categoriaCodigo, Integer porPessoa, Boolean porDia) {
+
+        boolean multiplicaPorDia() {
+            return Boolean.TRUE.equals(porDia);
+        }
     }
 
     /** Nível de aviso (1 verde a 5 roxo) e o cenário do mapa que ele representa ("" = sem casas). */
     public record Nivel(int nivel, String cor, String nome, String cenario) {
     }
 
-    /** Materiais para as famílias atingidas, com taxa por casa vinda das compras do RS. */
-    public record Familias(String arquivoTaxas, int minEventos, List<String> materiais) {
+    /**
+     * Materiais para as famílias atingidas.
+     *
+     * @param arquivoTaxas          taxas por casa das compras do RS (para os itens "taxa-rs")
+     * @param minEventos            item "taxa-rs" com menos eventos fica fora
+     * @param moradoresPorDomicilio média de Pelotas (IBGE, Censo 2022)
+     * @param dias                  dias de atendimento considerados na conta
+     * @param intervaloEntregaDias  de quantos em quantos dias os itens "por-entrega" são entregues de novo
+     * @param itens                 os materiais, na ordem em que aparecem na resposta
+     */
+    public record Familias(String arquivoTaxas, int minEventos, BigDecimal moradoresPorDomicilio, int dias,
+                           int intervaloEntregaDias, List<ItemFamilia> itens) {
+    }
+
+    /**
+     * Um material da lista das famílias e a regra que dá a quantidade.
+     *
+     * @param regra       por-familia, por-residencia, por-pessoa-fora-de-casa ou taxa-rs
+     * @param quantidade  quanto por família/residência/pessoa (não usado em taxa-rs)
+     * @param porEntrega  true = repete a cada intervaloEntregaDias
+     */
+    public record ItemFamilia(String codigo, String categoria, String unidade, String regra, BigDecimal quantidade,
+                              boolean porEntrega) {
+    }
+
+    /** Cortes da régua do São Gonçalo (m), em ordem: cada corte atingido sobe um nível a partir do 1. */
+    public record ReguaSaoGoncalo(List<BigDecimal> cortes) {
     }
 }

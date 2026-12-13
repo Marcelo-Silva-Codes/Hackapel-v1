@@ -12,9 +12,10 @@ import java.time.LocalDate;
  * @param tipo             hoje só "enchente" (ou "inundacao")
  * @param data             data prevista do evento
  * @param avisoInmet       nível previsto: verde, amarelo, laranja, vermelho ou roxo (é o que define o nível)
- * @param nivelSaoGoncaloM nível previsto do Canal São Gonçalo, em metros (opcional; registrado e devolvido,
- *                         ainda não entra na conta)
- * @param nivelLagoaM      nível previsto da Lagoa dos Patos, em metros (opcional; idem)
+ * @param nivelSaoGoncaloM nível previsto do Canal São Gonçalo, em metros (opcional). Se a régua indicar um
+ *                         nível mais grave que o aviso, o nivelMaisProvavel sobe (enchente.regua-sao-goncalo)
+ * @param nivelLagoaM      nível previsto da Lagoa dos Patos, em metros (opcional; registrado e devolvido,
+ *                         ainda não entra na conta: falta corte oficial)
  * @param chuvaPrevistaMm  chuva prevista, em mm (opcional; idem)
  */
 public record PedidoAntecipado(

@@ -13,13 +13,14 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** POST /api/previsao/antecipada com os dados reais (cenários do mapa e taxas de compras). */
+/** POST /api/previsao/antecipada com os dados reais (cenários do mapa, portaria de PE e taxas de compras). */
 @SpringBootTest
 @AutoConfigureMockMvc
 class PlanoAntecipadoControllerTest {
@@ -30,13 +31,23 @@ class PlanoAntecipadoControllerTest {
     @Autowired
     private ObjectMapper json;
 
+    @Autowired
+    private PlanoAntecipadoService servico;
+
     private JsonNode pedir(String aviso) throws Exception {
+        return pedirJson("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"" + aviso + "\"}");
+    }
+
+    private JsonNode pedirJson(String corpoPedido) throws Exception {
         String corpo = mvc.perform(post("/api/previsao/antecipada").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"" + aviso + "\"}"))
+                        .content(corpoPedido))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return json.readTree(corpo);
     }
+
+    /** Dias de atendimento do application.yml (enchente.familias.dias). */
+    private static final int DIAS = 15;
 
     private static Map<String, Long> quantidades(JsonNode lista) {
         Map<String, Long> q = new HashMap<>();
@@ -104,8 +115,9 @@ class PlanoAntecipadoControllerTest {
         // Itens proporcionais à compra: iguais aos de 2024.
         assertThat(abrigo).containsEntry("gas_glp_13kg", 100L).containsEntry("esponja", 2000L)
                 .containsEntry("sabao_em_po", 1000L);
-        // Colchão e lanche por pessoa (necessidade): 683 pessoas -> 683 colchões e 1.366 lanches/dia.
-        assertThat(abrigo).containsEntry("colchao", 683L).containsEntry("lanche", 1366L);
+        // Colchão e lanche por pessoa (necessidade): 683 pessoas -> 683 colchões e
+        // 683 × 2 lanches × 15 dias = 20.490 lanches no período.
+        assertThat(abrigo).containsEntry("colchao", 683L).containsEntry("lanche", 20490L);
         // Lona saiu da lista de enchente (decisão da equipe).
         assertThat(abrigo).doesNotContainKey("lona");
     }
@@ -117,19 +129,70 @@ class PlanoAntecipadoControllerTest {
             long pessoas = niveis.get(i).get("pessoasEmAbrigos").asLong();
             Map<String, Long> abrigo = quantidades(niveis.get(i).get("abrigo"));
             assertThat(abrigo.get("colchao")).isEqualTo(pessoas);       // 1 colchão por pessoa
-            assertThat(abrigo.get("lanche")).isEqualTo(2 * pessoas);    // 2 lanches por pessoa por dia
+            assertThat(abrigo.get("lanche")).isEqualTo(2 * pessoas * DIAS); // 2 por pessoa por dia × dias
         }
     }
 
     @Test
-    void familiasUsamAsTaxasDoRSESemCaixaDagua() throws Exception {
+    void familiasDoVermelhoSeguemAPortariaDePE() throws Exception {
+        // Vermelho = 2024: 8.000 famílias atingidas e 2.000 pessoas fora de casa.
+        JsonNode vermelho = pedir("vermelho").get("niveis").get(3);
+        Map<String, Long> f = quantidades(vermelho.get("familiasAtingidas"));
+        // 2,48 moradores por domicílio = 1 fração de até 4 pessoas; 15 dias = 1 entrega.
+        assertThat(f).containsEntry("cesta_basica", 8000L)
+                .containsEntry("kit_higiene", 8000L)
+                .containsEntry("agua_mineral", 160000L)   // 20 L por família
+                .containsEntry("kit_limpeza", 8000L)      // 1 por residência
+                .containsEntry("lencol", 4000L);          // 2 por pessoa fora de casa
+        // O que a portaria não cobre: famílias × mediana do RS (cobertor 0,7755 -> 6.204).
+        assertThat(f).containsEntry("cobertor", 6204L).containsKeys("travesseiro", "fralda");
+        assertThat(f).doesNotContainKeys("caixa_dagua", "colchao", "telha");
+    }
+
+    @Test
+    void itensDaPortariaNaoDependemDeEventosEOsDoRSTemPeloMenos5() throws Exception {
         JsonNode laranja = pedir("laranja").get("niveis").get(2);
-        Map<String, Long> familias = quantidades(laranja.get("familiasAtingidas"));
-        assertThat(familias).containsKeys("cesta_basica", "kit_higiene", "fralda", "kit_limpeza", "cobertor",
-                "travesseiro", "lencol", "agua_mineral");
-        assertThat(familias).doesNotContainKeys("caixa_dagua", "colchao", "telha");
-        laranja.at("/familiasAtingidas/materiais").forEach(m ->
-                assertThat(m.get("baseadoEmEventos").asInt()).isGreaterThanOrEqualTo(5));
+        Set<String> daPortaria = Set.of("cesta_basica", "kit_higiene", "agua_mineral", "kit_limpeza", "lencol");
+        laranja.at("/familiasAtingidas/materiais").forEach(m -> {
+            int eventos = m.get("baseadoEmEventos").asInt();
+            if (daPortaria.contains(m.get("material").asText())) {
+                assertThat(eventos).isZero();
+            } else {
+                assertThat(eventos).isGreaterThanOrEqualTo(5);
+            }
+        });
+        // Laranja: 8.000 × 5.861 ÷ 10.680 = 4.390,3 -> 4.391 famílias -> 4.391 cestas.
+        assertThat(quantidades(laranja.get("familiasAtingidas"))).containsEntry("cesta_basica", 4391L);
+        assertThat(laranja.at("/familiasAtingidas/materiais/1/unidade").asText()).isEqualTo("L"); // água em litros
+    }
+
+    @Test
+    void reguaDoSaoGoncaloAcimaDoAvisoSobeONivel() throws Exception {
+        // 3,10 m passa do pico de 2024 (3,04 m) -> vermelho, mais grave que o laranja informado.
+        JsonNode r = pedirJson("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"laranja\","
+                + "\"nivelSaoGoncaloM\":3.10}");
+        assertThat(r.get("avisoInmet").asText()).isEqualTo("laranja");
+        assertThat(r.get("nivelMaisProvavel").asInt()).isEqualTo(4);
+        assertThat(r.get("fontes").get(0).asText()).contains("São Gonçalo").contains("3,10");
+    }
+
+    @Test
+    void reguaAbaixoDoAvisoNaoBaixaONivel() throws Exception {
+        JsonNode r = pedirJson("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"vermelho\","
+                + "\"nivelSaoGoncaloM\":1.50}");
+        assertThat(r.get("nivelMaisProvavel").asInt()).isEqualTo(4);
+        assertThat(r.get("fontes").get(0).asText()).doesNotContain("São Gonçalo a");
+    }
+
+    @Test
+    void cortesDaRegua() {
+        PlanoAntecipadoService s = servico;
+        assertThat(s.nivelPelaRegua(null)).isZero();
+        assertThat(s.nivelPelaRegua(2.0)).isEqualTo(1);
+        assertThat(s.nivelPelaRegua(2.10)).isEqualTo(2);  // cota de atenção
+        assertThat(s.nivelPelaRegua(2.6)).isEqualTo(3);
+        assertThat(s.nivelPelaRegua(3.05)).isEqualTo(4);  // acima do pico de 2024
+        assertThat(s.nivelPelaRegua(4.0)).isEqualTo(5);
     }
 
     @Test

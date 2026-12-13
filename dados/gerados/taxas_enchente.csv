@@ -1,11 +1,11 @@
-material,categoria,unidade,taxa_por_casa,eventos,anos,exemplo
-colchao,dormitorio,UN,1.0000,21,2022:1 2023:1 2024:17 2025:2,LENÇOL P/ COLCHÃO SOLTEIRO Lençol solteiro
-cobertor,dormitorio,UN,0.7755,10,2022:1 2024:8 2025:1,COBERTOR Manta/coberta (casal)
-travesseiro,dormitorio,UN,1.2112,10,2022:1 2024:7 2025:2,TRAVESSEIRO
-lencol,dormitorio,UN,0.5618,5,2024:5,"Lençol de solteiro (JOGO), 02 peças (1 lençol com elástico e 1 fronha), em algodão, mínimo 150 fios, em estampa ou liso."
-cesta_basica,alimentacao,UN,3.1034,27,2017:1 2023:1 2024:22 2025:3,Cesta Básica
-agua_mineral,alimentacao,UN,0.5800,5,2024:3 2025:2,AGUA MINERAL 500ML S/GÁS
-kit_higiene,higiene,UN,2.0000,17,2023:1 2024:15 2025:1,"KIT HIGIENE PESSOAL Contém: 11 sabonetes, 12 pacotes com duas unid de papel higiênico, 2 unid de creme dental, 4 unid es"
-fralda,higiene,PAC,0.5042,5,2016:1 2017:1 2020:1 2024:1 2025:1,"fraldas pediátricas tamanho grande, com formato anatômico, barreiras protetoras, camada macia e impermeável de transferê"
-kit_limpeza,limpeza,UN,0.9929,19,2020:1 2023:1 2024:15 2025:2,Kit de limpeza e higienização-* Uma barra sólida de sabão de 200 gramas; * Um sabão em pó de 1 kg; * Um detergente 500 m
-caixa_dagua,estrutura_abrigo,UN,0.0026,2,2024:2,CAIXA DE ÁGUA COM REFORÇO
+material,categoria,unidade,taxa_por_casa,p25,p75,eventos,anos,exemplo
+colchao,dormitorio,UN,1.0000,0.2228,2.0690,21,2022:1 2023:1 2024:17 2025:2,LENÇOL P/ COLCHÃO SOLTEIRO Lençol solteiro
+cobertor,dormitorio,UN,0.7755,0.2536,1.5521,10,2022:1 2024:8 2025:1,COBERTOR Manta/coberta (casal)
+travesseiro,dormitorio,UN,1.2112,0.3107,2.0063,10,2022:1 2024:7 2025:2,TRAVESSEIRO
+lencol,dormitorio,UN,0.5618,0.0778,1.4000,5,2024:5,"Lençol de solteiro (JOGO), 02 peças (1 lençol com elástico e 1 fronha), em algodão, mínimo 150 fios, em estampa ou liso."
+cesta_basica,alimentacao,UN,3.1034,1.0095,9.2071,27,2017:1 2023:1 2024:22 2025:3,Cesta Básica
+agua_mineral,alimentacao,L,0.2958,0.0333,59.0000,5,2024:3 2025:2,AGUA MINERAL 500ML S/GÁS
+kit_higiene,higiene,UN,2.0000,0.3471,6.6860,17,2023:1 2024:15 2025:1,"KIT HIGIENE PESSOAL Contém: 11 sabonetes, 12 pacotes com duas unid de papel higiênico, 2 unid de creme dental, 4 unid es"
+fralda,higiene,PAC,0.5042,0.0112,0.8367,5,2016:1 2017:1 2020:1 2024:1 2025:1,"fraldas pediátricas tamanho grande, com formato anatômico, barreiras protetoras, camada macia e impermeável de transferê"
+kit_limpeza,limpeza,UN,0.9929,0.2697,3.5765,19,2020:1 2023:1 2024:15 2025:2,Kit de limpeza e higienização-* Uma barra sólida de sabão de 200 gramas; * Um sabão em pó de 1 kg; * Um detergente 500 m
+caixa_dagua,estrutura_abrigo,UN,0.0026,0.0014,0.0038,2,2024:2,CAIXA DE ÁGUA COM REFORÇO

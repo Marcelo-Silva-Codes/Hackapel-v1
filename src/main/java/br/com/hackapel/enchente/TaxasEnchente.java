@@ -22,8 +22,9 @@ import java.util.Map;
  * (gerado por scripts/calcular_taxas_enchente.py).
  *
  * Cada taxa é a mediana do que as prefeituras do RS compraram por casa atingida em enchentes
- * (ex.: cesta básica = 3,1 por casa, mediana de 27 eventos). Só entram os materiais escolhidos no
- * application.yml e com eventos suficientes (min-eventos), para não usar número de 1 ou 2 casos.
+ * (ex.: cobertor = 0,78 por casa, mediana de 10 eventos). Só entram os itens com regra "taxa-rs" no
+ * application.yml (o que a Portaria SDS-PE 2976/2025 não cobre) e com eventos suficientes
+ * (min-eventos), para não usar número de 1 ou 2 casos.
  */
 @Component
 public class TaxasEnchente {
@@ -41,8 +42,11 @@ public class TaxasEnchente {
     private final List<Taxa> taxas;
 
     public TaxasEnchente(EnchentePropriedades config) {
-        this.taxas = filtrar(ler(Path.of(config.familias().arquivoTaxas())),
-                config.familias().materiais(), config.familias().minEventos());
+        List<String> pedidos = config.familias().itens().stream()
+                .filter(i -> PlanoAntecipadoService.REGRA_TAXA_RS.equals(i.regra()))
+                .map(EnchentePropriedades.ItemFamilia::codigo)
+                .toList();
+        this.taxas = filtrar(ler(Path.of(config.familias().arquivoTaxas())), pedidos, config.familias().minEventos());
     }
 
     /** Taxas usadas, na ordem do application.yml. */
