@@ -52,4 +52,10 @@ Tudo o que ainda é estimativa, mock ou dado faltante fica registrado aqui.
 
 ## Mocks
 
-Nenhum até agora.
+- **Estoque simulado** (`scripts/popular_estoque_demo.py`, marcado `MOCK`): a Defesa Civil de Pelotas não tem estoque cadastrado, então, por decisão do Lucas (13/12/2026), o estoque da demonstração é gerado a partir da própria previsão: mínimo = necessário no amarelo; abrigo = 120% do laranja (coberto); famílias = 50% do laranja (com falta); fralda e kit de higiene abaixo do mínimo (para mostrar o aviso de estoque baixo). **Não é dado real**: trocar pelo estoque real quando existir.
+
+## Estoque e nota fiscal (back do colega, `estoque-api/`)
+
+- **Nota fiscal sem chave do Gemini:** a extração devolve a prévia vazia e o gestor preenche os itens à mão antes de confirmar.
+- **Nota fiscal com chave:** o arquivo é lido como texto. Funciona para NF-e em XML; PDF e foto não são lidos (os bytes iriam como texto para a IA).
+- **Sugestão do aviso de estoque baixo:** 2 × mínimo − saldo (regra do back de estoque, não usa a previsão). As sugestões ligadas à previsão vêm do botão "Gerar avisos de compra" no plano.
