@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   CATALOGO,
+  aplicarCompra,
+  aplicarEntradaNota,
   NIVEIS,
   cruzarPrevisaoComEstoque,
   estoqueBaixo,
-  interpretarPlano,
-  montarSugestoesDeCompra,
+  interpretarPrevisao,
   montarPedidoPrevisao,
   normalizarNome,
-  planoLocal,
+  previsaoLocal,
+  saldoAposAjuste,
 } from "@/lib/supri/dominio";
+import { itensDeTabela, itensDeTexto, itensDeXml } from "@/lib/supri/nota-local";
 
 describe("níveis de resposta", () => {
   it("têm as casas e pessoas definidas para cada um dos 5 níveis", () => {
@@ -23,44 +26,27 @@ describe("níveis de resposta", () => {
     ]);
   });
 
-  it("geram plano local com os 18 materiais divididos em abrigo e famílias", () => {
-    const plano = planoLocal("laranja");
-    expect(plano.nivelMaisProvavel).toBe("laranja");
-    expect(plano.niveis.map((x) => x.id)).toEqual(NIVEIS.map((x) => x.id));
-    for (const nivel of plano.niveis.slice(1)) {
-      expect([...nivel.abrigo, ...nivel.familias].map((i) => i.material)).toEqual(
-        CATALOGO.map((m) => m.chave),
-      );
+  it("geram previsão local para os 18 materiais", () => {
+    for (const nivel of NIVEIS) {
+      expect(previsaoLocal(nivel).map((i) => i.material)).toEqual(CATALOGO.map((m) => m.chave));
     }
-    // Verde: nada a comprar.
-    expect(plano.niveis[0]!.abrigo).toEqual([]);
-    expect(plano.niveis[0]!.familias).toEqual([]);
+    expect(previsaoLocal(NIVEIS[0]!).every((i) => i.quantidade === 0)).toBe(true);
   });
 
-  it("usam os mesmos números do servidor quando a API não responde", () => {
-    const plano = planoLocal("vermelho");
-    const qtd = (nivel: number, material: string) => {
-      const x = plano.niveis[nivel]!;
-      return [...x.abrigo, ...x.familias].find((i) => i.material === material)?.quantidade;
-    };
-    expect(qtd(1, "colchao")).toBe(159);
-    expect(qtd(2, "cesta_basica")).toBe(4391);
-    expect(qtd(3, "lanche")).toBe(20490);
-    expect(qtd(3, "fralda")).toBe(1812);
-    expect(qtd(4, "travesseiro")).toBe(7148);
+  it("usam as quantidades do modelo por nível quando a API não responde", () => {
+    const qtd = (nivel: number, material: string) =>
+      previsaoLocal(NIVEIS[nivel]!).find((i) => i.material === material)?.quantidade;
+    expect(qtd(1, "colchao")).toBe(40);
+    expect(qtd(1, "lencol")).toBe(1394);
+    expect(qtd(2, "cesta_basica")).toBe(18190);
+    expect(qtd(3, "esponja")).toBe(2000);
+    expect(qtd(4, "travesseiro")).toBe(46227);
   });
 });
 
 describe("cruzamento previsão x estoque", () => {
   it("normaliza nomes com trim e maiúsculas", () => {
     expect(normalizarNome("  colchao ")).toBe("COLCHAO");
-  });
-
-  it("casa o nome digitado no estoque com o código da previsão (acento, espaço, maiúscula)", () => {
-    expect(normalizarNome("Cesta básica")).toBe("CESTA_BASICA");
-    expect(normalizarNome("CESTA BÁSICA")).toBe("CESTA_BASICA");
-    expect(normalizarNome("cesta_basica")).toBe("CESTA_BASICA");
-    expect(normalizarNome("Gás GLP 13 kg")).toBe("GAS_GLP_13_KG");
   });
 
   it("calcula quanto falta comprar e nunca fica negativo", () => {
@@ -91,96 +77,43 @@ describe("estoque mínimo", () => {
   });
 });
 
+describe("ajuste rápido de estoque", () => {
+  it("soma ou retira 1 e nunca deixa o saldo negativo", () => {
+    expect(saldoAposAjuste(5, 1)).toBe(6);
+    expect(saldoAposAjuste(5, -1)).toBe(4);
+    expect(saldoAposAjuste(0, -1)).toBe(0);
+  });
+});
+
+describe("compra feita em um aviso", () => {
+  const estoque = [
+    { id: "1", nome: "COLCHAO", unidade: "UN", quantidadeAtual: 120, estoqueMinimo: 160 },
+    { id: "2", nome: "Detergente", unidade: "UN", quantidadeAtual: 10, estoqueMinimo: 50 },
+  ];
+
+  it("soma a quantidade sugerida ao material do aviso, comparando nomes normalizados", () => {
+    const depois = aplicarCompra(estoque, "  colchao ", 200);
+    expect(depois.map((m) => m.quantidadeAtual)).toEqual([320, 10]);
+    expect(estoqueBaixo(depois[0]!)).toBe(false);
+  });
+
+  it("deixa o material acima do estoque mínimo mesmo com sugestão pequena", () => {
+    const depois = aplicarCompra(estoque, "DETERGENTE", 5);
+    expect(depois[1]!.quantidadeAtual).toBe(51);
+    expect(estoqueBaixo(depois[1]!)).toBe(false);
+  });
+});
+
 describe("leitura da previsão do servidor", () => {
-  // Trecho real da resposta de POST /api/previsao/antecipada (laranja + São Gonçalo a 3,10 m).
-  const resposta = {
-    municipio: "Pelotas",
-    avisoInmet: "laranja",
-    nivelSaoGoncaloM: 3.1,
-    nivelMaisProvavel: 4,
-    niveis: [
-      {
-        nivel: 3,
-        cor: "laranja",
-        cenario: "Abaixo de 4 m, fora do dique (dique segura)",
-        casas: 5861,
-        pessoasEmAbrigos: 375,
-        abrigo: {
-          baseadoEmEventos: 1,
-          materiais: [
-            { categoria: "dormitorio", material: "colchao", quantidade: 375, unidade: "UN" },
-          ],
-        },
-        familiasAtingidas: {
-          baseadoEmEventos: 0,
-          materiais: [
-            { categoria: "alimentacao", material: "agua_mineral", quantidade: 87820, unidade: "L" },
-          ],
-        },
-      },
-    ],
-  };
-
-  it("lê os níveis com as duas listas e o nível mais provável", () => {
-    const plano = interpretarPlano(resposta);
-    expect(plano?.nivelMaisProvavel).toBe("vermelho"); // 4 = vermelho (subiu pela régua)
-    expect(plano?.niveis).toEqual([
-      {
-        id: "laranja",
-        casas: 5861,
-        pessoasEmAbrigos: 375,
-        cenario: "Abaixo de 4 m, fora do dique (dique segura)",
-        abrigo: [{ material: "colchao", quantidade: 375, unidade: "UN" }],
-        familias: [{ material: "agua_mineral", quantidade: 87820, unidade: "L" }],
-      },
+  it("aceita lista de itens e mapa material -> quantidade", () => {
+    expect(interpretarPrevisao([{ material: "colchao", quantidade: 5 }])).toEqual([
+      { material: "colchao", quantidade: 5 },
     ]);
-  });
-
-  it("lê a previsão pelo nível da água (bloco principal)", () => {
-    const plano = interpretarPlano({
-      ...resposta,
-      previsao: {
-        base: "sao_goncalo",
-        nivelAguaM: 2.6,
-        casas: 5563,
-        casasMin: 5340,
-        casasMax: 5681,
-        pessoasAtingidas: 13797,
-        pessoasEmAbrigos: 356,
-        familias: 4168,
-        pessoasForaDeCasa: 1042,
-        diasAtendimento: 20,
-        nivelEquivalente: 3,
-        abrigo: { materiais: [{ material: "colchao", quantidade: 356, unidade: "UN" }] },
-        familiasAtingidas: {
-          materiais: [{ material: "cesta_basica", quantidade: 8336, unidade: "UN" }],
-        },
-      },
-    });
-    expect(plano?.previsao).toMatchObject({
-      base: "sao_goncalo",
-      casas: 5563,
-      familiasAtendidas: 4168,
-      dias: 20,
-      nivelEquivalente: "laranja",
-      abrigo: [{ material: "colchao", quantidade: 356, unidade: "UN" }],
-    });
-    // Sem o bloco (ou com a API fora do ar), não há previsão: a tela mostra os níveis.
-    expect(interpretarPlano(resposta)?.previsao).toBeNull();
-  });
-
-  it("recusa respostas em outro formato", () => {
-    expect(interpretarPlano([{ material: "colchao", quantidade: 5 }])).toBeNull();
-    expect(interpretarPlano({ nada: "aqui" })).toBeNull();
-  });
-
-  it("mostra a unidade da previsão (água em litros) mesmo com o estoque em outra unidade", () => {
-    const [linha] = cruzarPrevisaoComEstoque(
-      [{ material: "agua_mineral", quantidade: 100, unidade: "L" }],
-      [{ id: "1", nome: "AGUA_MINERAL", unidade: "UN", quantidadeAtual: 30, estoqueMinimo: 0 }],
-    );
-    expect(linha?.unidade).toBe("L");
-    expect(linha?.falta).toBe(70);
+    expect(interpretarPrevisao({ materiais: { colchao: 5, lanche: 9 } })).toEqual([
+      { material: "colchao", quantidade: 5 },
+      { material: "lanche", quantidade: 9 },
+    ]);
+    expect(interpretarPrevisao({ nada: "aqui" })).toBeNull();
   });
 });
 
@@ -205,31 +138,78 @@ describe("pedido da previsão antecipada", () => {
   });
 });
 
-describe("avisos de compra a partir da previsão", () => {
-  it("sugere a falta do nível e a faixa do nível abaixo ao nível acima", () => {
-    const plano = planoLocal("laranja");
-    const estoque = [
-      { id: "1", nome: "Cesta básica", unidade: "UN", quantidadeAtual: 1000, estoqueMinimo: 0 },
-      // Colchão com saldo suficiente no laranja (375): não vira aviso.
-      { id: "2", nome: "COLCHAO", unidade: "UN", quantidadeAtual: 400, estoqueMinimo: 0 },
-    ];
-    const sugestoes = montarSugestoesDeCompra(plano, "laranja", estoque, "2026-12-15");
-    const cesta = sugestoes.find((s) => s.material === "CESTA_BASICA");
-    // Laranja: 4.391 cestas − 1.000 em estoque = 3.391. Amarelo: 1.858 − 1.000 = 858. Vermelho: 8.000 − 1.000 = 7.000.
-    expect(cesta).toMatchObject({ quantidadeSugerida: 3391, faixaMinima: 858, faixaMaxima: 7000 });
-    expect(cesta?.mensagem).toContain("15/12/2026");
-    expect(sugestoes.some((s) => s.material === "COLCHAO")).toBe(false);
-    // 18 materiais, 1 coberto (colchão) -> 17 avisos.
-    expect(sugestoes).toHaveLength(17);
+describe("leitura local da nota fiscal", () => {
+  it("lê CSV com ponto e vírgula, ignorando cabeçalho e linhas vazias", () => {
+    expect(itensDeTexto("Descrição;Quantidade;Unidade\n\ncolchao;40;UN\nagua_sanitaria_2l;1.233,5;GAL\n")).toEqual([
+      { nome: "colchao", quantidade: 40, unidade: "UN" },
+      { nome: "agua_sanitaria_2l", quantidade: 1233.5, unidade: "GAL" },
+    ]);
   });
 
-  it("no roxo a faixa máxima é a própria falta (não há nível acima)", () => {
-    const sugestoes = montarSugestoesDeCompra(planoLocal("roxo"), "roxo", [], "2026-12-15");
-    const cesta = sugestoes.find((s) => s.material === "CESTA_BASICA");
-    expect(cesta).toMatchObject({
-      quantidadeSugerida: 28589,
-      faixaMinima: 8000,
-      faixaMaxima: 28589,
-    });
+  it("lê vírgula, tab e pipe sem cabeçalho", () => {
+    expect(itensDeTexto("esponja,465,PAC\nbota_borracha,24,PAR")).toEqual([
+      { nome: "esponja", quantidade: 465, unidade: "PAC" },
+      { nome: "bota_borracha", quantidade: 24, unidade: "PAR" },
+    ]);
+    expect(itensDeTexto("cobertor\t12\tUN")).toEqual([{ nome: "cobertor", quantidade: 12, unidade: "UN" }]);
+    expect(itensDeTexto("001|Arroz 5kg|KG|30|12,50")).toEqual([{ nome: "Arroz 5kg", quantidade: 30, unidade: "KG" }]);
+  });
+
+  it("lê TXT com colunas alinhadas por espaços", () => {
+    const txt = "== amarelo: 2480 casas\nmaterial          quantidade unidade\n--------          ---------- -------\ncolchao                   40 UN\nlanche                   326 UN por dia\ngas_glp_13kg              24 UN";
+    expect(itensDeTexto(txt)).toEqual([
+      { nome: "colchao", quantidade: 40, unidade: "UN" },
+      { nome: "lanche", quantidade: 326, unidade: "UN por dia" },
+      { nome: "gas_glp_13kg", quantidade: 24, unidade: "UN" },
+    ]);
+  });
+
+  it("lê linhas de planilha pelo cabeçalho, com números já numéricos", () => {
+    expect(
+      itensDeTabela([
+        ["Nota 123", "", "", ""],
+        ["Cód.", "Produto", "Qtd", "UN"],
+        [10, "Detergente", 233, "UN"],
+        [11, "", 5, "UN"],
+        ["Total", "", "", ""],
+      ]),
+    ).toEqual([{ nome: "Detergente", quantidade: 233, unidade: "UN" }]);
+  });
+
+  it("lê XML de NF-e e XML genérico com atributos", () => {
+    const nfe = `<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><emit><xNome>Loja</xNome></emit>
+      <det nItem="1"><prod><cProd>1</cProd><xProd>COBERTOR</xProd><uCom>UN</uCom><qCom>10.0000</qCom></prod></det>
+      <det nItem="2"><prod><xProd>FRALDA</xProd><uCom>PAC</uCom><qCom>3</qCom></prod></det></infNFe></NFe></nfeProc>`;
+    expect(itensDeXml(nfe)).toEqual([
+      { nome: "COBERTOR", quantidade: 10, unidade: "UN" },
+      { nome: "FRALDA", quantidade: 3, unidade: "PAC" },
+    ]);
+    expect(itensDeXml('<nota><item descricao="Lençol" quantidade="7" unidade="UN"/></nota>')).toEqual([
+      { nome: "Lençol", quantidade: 7, unidade: "UN" },
+    ]);
+  });
+
+  it("não devolve nada quando o arquivo não tem itens", () => {
+    expect(itensDeTexto("apenas um texto qualquer")).toEqual([]);
+    expect(itensDeXml("<nota><emitente><nome>Loja</nome></emitente></nota>")).toEqual([]);
+  });
+});
+
+describe("entrada de nota fiscal no estoque", () => {
+  it("soma ao material existente (nome normalizado) e cadastra o que não existe", () => {
+    const depois = aplicarEntradaNota(
+      [{ id: "1", nome: "COLCHAO", unidade: "UN", quantidadeAtual: 120, estoqueMinimo: 160 }],
+      [
+        { nome: " colchao ", quantidade: 50, unidade: "UN" },
+        { nome: "Lanterna", quantidade: 8, unidade: "UN" },
+        { nome: "lanterna", quantidade: 2, unidade: "UN" },
+      ],
+      () => "novo",
+    );
+    expect(depois).toEqual([
+      { id: "1", nome: "COLCHAO", unidade: "UN", quantidadeAtual: 170, estoqueMinimo: 160 },
+      { id: "novo", nome: "LANTERNA", unidade: "UN", quantidadeAtual: 10, estoqueMinimo: 0 },
+    ]);
+    expect(estoqueBaixo(depois[0]!)).toBe(false);
   });
 });

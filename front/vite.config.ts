@@ -10,9 +10,6 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
-  // Porta 5173: a 8080 (padrão do Lovable fora do sandbox) é a do back-end Spring deste projeto.
-  // O back libera CORS só para esta porta (cors.origens no application.yml).
-  vite: { server: { port: 5173, strictPort: true } },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

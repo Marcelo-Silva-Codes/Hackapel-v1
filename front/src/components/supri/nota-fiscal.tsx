@@ -30,9 +30,7 @@ export function ImportarNotaFiscal() {
   const [aberto, setAberto] = useState(false);
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
-  const [porIa, setPorIa] = useState(false);
-  // Como a nota foi lida e conversões de unidade feitas pelo servidor (ex.: garrafas de 5 L -> litros).
-  const [observacao, setObservacao] = useState("");
+  const [lidos, setLidos] = useState(false);
   const proxima = useRef(0);
   const confirmar = useConfirmarNota();
 
@@ -46,10 +44,9 @@ export function ImportarNotaFiscal() {
 
   const extrair = useMutation({
     mutationFn: extrairNota,
-    onSuccess: (nota) => {
-      setPorIa(nota.extraidoPorIa);
-      setObservacao(nota.observacao);
-      setLinhas(nota.itens.length > 0 ? nota.itens.map(novaLinha) : [novaLinha()]);
+    onSuccess: (itens) => {
+      setLidos(itens.length > 0);
+      setLinhas(itens.length > 0 ? itens.map(novaLinha) : [novaLinha()]);
     },
     onError: (e) => toast.error(mensagemDeErro(e)),
   });
@@ -57,8 +54,7 @@ export function ImportarNotaFiscal() {
   function reiniciar() {
     setArquivo(null);
     setLinhas(null);
-    setPorIa(false);
-    setObservacao("");
+    setLidos(false);
   }
 
   const editar = (chave: number, campo: "nome" | "quantidade" | "unidade", valor: string) =>
@@ -101,7 +97,7 @@ export function ImportarNotaFiscal() {
         <DialogHeader>
           <DialogTitle>Importar Nota Fiscal</DialogTitle>
           <DialogDescription>
-            Envie o arquivo da nota, confira os itens e confirme a entrada no estoque.
+            Envie a nota em CSV, TXT, planilha (XLSX/XLS) ou XML, confira os itens e confirme a entrada no estoque.
           </DialogDescription>
         </DialogHeader>
 
@@ -112,7 +108,7 @@ export function ImportarNotaFiscal() {
               <Input
                 id="nota-arquivo"
                 type="file"
-                accept=".pdf,.xml,image/*"
+                accept=".csv,.xlsx,.xls,.xml,.txt,.pdf,image/*"
                 onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
               />
             </div>
@@ -128,19 +124,13 @@ export function ImportarNotaFiscal() {
           </div>
         ) : (
           <div className="grid gap-4">
-            {porIa ? (
+            {lidos ? (
               <p className="rounded-md bg-analysis-soft px-4 py-3 text-sm text-analysis">
                 Itens lidos automaticamente da nota. Confira nomes e quantidades antes de confirmar.
               </p>
             ) : (
               <p className="rounded-md bg-prevention-soft px-4 py-3 text-sm">
-                Não foi possível ler os itens automaticamente. Preencha ou corrija os itens abaixo e adicione o que
-                faltar.
-              </p>
-            )}
-            {observacao && (
-              <p className="rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
-                {observacao}
+                Não foi possível ler os itens deste arquivo. Preencha os itens abaixo manualmente.
               </p>
             )}
 

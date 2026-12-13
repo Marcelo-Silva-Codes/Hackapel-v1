@@ -57,8 +57,7 @@ export function AvisosAbertos() {
               </dl>
               <Button
                 className="self-start font-semibold"
-                disabled={resolver.isPending}
-                onClick={() => resolver.mutate(a.id)}
+                onClick={() => resolver.mutate(a)}
                 aria-label={`Compra Feita / Resolver: ${rotuloMaterial(a.materialNome)}`}
               >
                 <Check aria-hidden="true" />

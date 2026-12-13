@@ -1,7 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { WifiOff } from "lucide-react";
-
-import { useModoLocal } from "@/hooks/use-supri";
 
 const aba = "border-b-2 px-3 py-3 text-sm font-semibold whitespace-nowrap transition-colors";
 const ativa = { className: "border-primary text-foreground" };
@@ -32,7 +29,6 @@ export function Marca() {
 }
 
 export function Cabecalho() {
-  const modoLocal = useModoLocal();
   return (
     <header className="border-b border-border bg-card">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
@@ -60,14 +56,6 @@ export function Cabecalho() {
           </Link>
         </nav>
       </div>
-      {modoLocal && (
-        <div role="status" className="border-t border-border bg-prevention-soft">
-          <p className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2 text-sm sm:px-6">
-            <WifiOff className="size-4 shrink-0" aria-hidden="true" />
-            Servidor indisponível: usando dados locais de demonstração. As alterações não ficam salvas.
-          </p>
-        </div>
-      )}
     </header>
   );
 }

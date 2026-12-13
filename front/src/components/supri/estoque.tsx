@@ -55,7 +55,7 @@ export function TabelaEstoque() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={movimentar.isPending}
+                    disabled={m.quantidadeAtual <= 0}
                     onClick={() => movimentar.mutate({ id: m.id, delta: -1 })}
                     aria-label={`Retirar 1 de ${rotulo}`}
                   >
@@ -64,7 +64,6 @@ export function TabelaEstoque() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={movimentar.isPending}
                     onClick={() => movimentar.mutate({ id: m.id, delta: 1 })}
                     aria-label={`Adicionar 1 a ${rotulo}`}
                   >

@@ -1,33 +1,31 @@
-// Cliente da API do S.U.P.R.I. chamado direto do navegador (os back-ends rodam na
-// máquina do usuário). São dois servidores:
-//   - previsão (VITE_API_URL, padrão localhost:8080): POST /previsao/antecipada;
-//   - estoque  (VITE_ESTOQUE_URL, padrão localhost:8081): materiais, avisos e notas fiscais.
-// Quando um servidor não responde, a operação cai num estoque local em memória para a tela
-// continuar utilizável.
+// Cliente da API do S.U.P.R.I. chamado direto do navegador (o back-end roda na
+// máquina do usuário). Quando a API não responde, cada operação cai num
+// estoque local em memória para a tela continuar utilizável.
 import {
   CATALOGO,
+  aplicarCompra,
+  aplicarEntradaNota,
+  buscarNivel,
   comoNumero,
   ehRegistro,
   estoqueBaixo,
-  interpretarPlano,
+  interpretarPrevisao,
   montarPedidoPrevisao,
   normalizarNome,
-  planoLocal,
+  previsaoLocal,
   primeiroNumero,
   primeiroTexto,
   rotuloMaterial,
+  saldoAposAjuste,
+  saldoAposCompra,
   type ConsultaPrevisao,
+  type ItemPrevisao,
   type Material,
-  type PlanoAntecipado,
-  type SugestaoCompra,
 } from "./dominio";
+import { extrairItensLocais } from "./nota-local";
 
 const API_BASE = (
   (import.meta.env["VITE_API_URL"] as string | undefined) ?? "http://localhost:8080/api"
-).replace(/\/$/, "");
-/** Back de estoque (pasta estoque-api/), separado do back de previsão. */
-const ESTOQUE_BASE = (
-  (import.meta.env["VITE_ESTOQUE_URL"] as string | undefined) ?? "http://localhost:8081/api"
 ).replace(/\/$/, "");
 
 /** Erro devolvido pela API, com mensagem pronta para mostrar ao usuário. */
@@ -35,45 +33,21 @@ export class ApiErro extends Error {}
 class ApiIndisponivel extends Error {}
 
 export function mensagemDeErro(e: unknown): string {
-  return e instanceof ApiErro
-    ? e.message
-    : "Não foi possível concluir a operação. Tente novamente.";
+  return e instanceof ApiErro ? e.message : "Não foi possível concluir a operação. Tente novamente.";
 }
-
-// ---- modo local (API indisponível) -------------------------------------------------
-let modoLocal = false;
-const ouvintes = new Set<() => void>();
-function definirModo(valor: boolean) {
-  if (valor === modoLocal) return;
-  modoLocal = valor;
-  ouvintes.forEach((f) => f());
-}
-export function assinarModoLocal(f: () => void): () => void {
-  ouvintes.add(f);
-  return () => {
-    ouvintes.delete(f);
-  };
-}
-export const lerModoLocal = (): boolean => modoLocal;
 
 // ---- chamada HTTP ------------------------------------------------------------------
-async function chamar(
-  caminho: string,
-  init?: RequestInit,
-  tempoMs = 8000,
-  base = API_BASE,
-): Promise<unknown> {
+async function chamar(caminho: string, init?: RequestInit, tempoMs = 8000): Promise<unknown> {
   let resp: Response;
   try {
-    resp = await fetch(`${base}${caminho}`, { ...init, signal: AbortSignal.timeout(tempoMs) });
+    resp = await fetch(`${API_BASE}${caminho}`, { ...init, signal: AbortSignal.timeout(tempoMs) });
   } catch {
     throw new ApiIndisponivel();
   }
   const ehJson = (resp.headers.get("content-type") ?? "").includes("json");
   if (!ehJson) {
     if (resp.ok && (await resp.text()).trim() === "") return null;
-    if (resp.status === 400)
-      throw new ApiErro("O servidor recusou os dados enviados. Revise e tente de novo.");
+    if (resp.status === 400) throw new ApiErro("O servidor recusou os dados enviados. Revise e tente de novo.");
     // Qualquer outra resposta que não seja JSON não veio da API do S.U.P.R.I.
     throw new ApiIndisponivel();
   }
@@ -90,10 +64,6 @@ async function chamar(
   return corpo;
 }
 
-/** Mesma chamada, no back de estoque. */
-const chamarEstoque = (caminho: string, init?: RequestInit, tempoMs = 8000) =>
-  chamar(caminho, init, tempoMs, ESTOQUE_BASE);
-
 const json = (metodo: string, corpo: unknown): RequestInit => ({
   method: metodo,
   headers: { "Content-Type": "application/json" },
@@ -102,14 +72,9 @@ const json = (metodo: string, corpo: unknown): RequestInit => ({
 
 async function comFallback<T>(remoto: () => Promise<T>, local: () => T): Promise<T> {
   try {
-    const r = await remoto();
-    definirModo(false);
-    return r;
+    return await remoto();
   } catch (e) {
-    if (e instanceof ApiIndisponivel) {
-      definirModo(true);
-      return local();
-    }
+    if (e instanceof ApiIndisponivel) return local();
     throw e;
   }
 }
@@ -150,18 +115,12 @@ export interface ItemNota {
   bruto: Record<string, unknown>;
 }
 
-export interface NotaExtraida {
-  itens: ItemNota[];
-  extraidoPorIa: boolean;
-  /** Como foi lida e avisos de unidade, vindos do servidor. */
-  observacao: string;
-}
-
 export interface ResultadoPrevisao {
-  /** Os 5 níveis, cada um com as listas de abrigo e de famílias atingidas. */
-  plano: PlanoAntecipado;
+  itens: ItemPrevisao[];
   /** api: veio do servidor; local: API indisponível; formato: resposta não reconhecida. */
   origem: "api" | "local" | "formato";
+  /** Explicação do cenário devolvida pelo servidor, quando houver. */
+  explicacao: string | null;
 }
 
 function paraMaterial(v: unknown): Material | null {
@@ -200,9 +159,7 @@ function paraItemNota(v: unknown): ItemNota | null {
 }
 
 // ---- estoque local (fallback) ------------------------------------------------------
-const SALDOS_INICIAIS = [
-  120, 300, 900, 1500, 2600, 3000, 5200, 6, 4, 150, 400, 500, 90, 60, 1800, 200, 40, 180,
-];
+const SALDOS_INICIAIS = [120, 300, 900, 1500, 2600, 3000, 5200, 6, 4, 150, 400, 500, 90, 60, 1800, 200, 40, 180];
 
 let materiaisLocais: Material[] = CATALOGO.map((m, i) => {
   const saldo = SALDOS_INICIAIS[i] ?? 0;
@@ -216,18 +173,10 @@ let materiaisLocais: Material[] = CATALOGO.map((m, i) => {
   };
 });
 let proximoId = materiaisLocais.length + 1;
-const avisosResolvidos = new Set<string>();
-/** Avisos gerados pela previsão quando o back de estoque não responde. */
-let avisosDaPrevisaoLocais: Aviso[] = [];
 
 function avisosLocais(): Aviso[] {
-  const daPrevisao = avisosDaPrevisaoLocais.filter((a) => !avisosResolvidos.has(a.id));
-  return [...daPrevisao, ...avisosDeEstoqueBaixoLocais()];
-}
-
-function avisosDeEstoqueBaixoLocais(): Aviso[] {
   return materiaisLocais
-    .filter((m) => estoqueBaixo(m) && !avisosResolvidos.has(m.id))
+    .filter(estoqueBaixo)
     .map((m) => {
       const sugerida = Math.max(1, m.estoqueMinimo * 2 - m.quantidadeAtual);
       return {
@@ -245,10 +194,7 @@ function salvarLocal(novo: NovoMaterial): void {
   const chave = normalizarNome(novo.nome);
   const existente = materiaisLocais.find((m) => normalizarNome(m.nome) === chave);
   if (existente) {
-    materiaisLocais = materiaisLocais.map((m) =>
-      m.id === existente.id ? { ...m, ...novo, nome: chave } : m,
-    );
-    if (!estoqueBaixo(novo)) avisosResolvidos.delete(existente.id);
+    materiaisLocais = materiaisLocais.map((m) => (m.id === existente.id ? { ...m, ...novo, nome: chave } : m));
   } else {
     materiaisLocais = [...materiaisLocais, { ...novo, nome: chave, id: String(proximoId++) }];
   }
@@ -257,79 +203,57 @@ function salvarLocal(novo: NovoMaterial): void {
 function movimentarLocal(id: string, delta: number): void {
   const alvo = materiaisLocais.find((m) => m.id === id);
   if (!alvo) throw new ApiErro("Material não encontrado.");
-  const novo = alvo.quantidadeAtual + delta;
-  if (novo < 0) throw new ApiErro("O estoque não pode ficar negativo.");
+  const novo = saldoAposAjuste(alvo.quantidadeAtual, delta);
   materiaisLocais = materiaisLocais.map((m) => (m.id === id ? { ...m, quantidadeAtual: novo } : m));
-  if (novo > alvo.estoqueMinimo) avisosResolvidos.delete(id);
 }
 
 function confirmarLocal(itens: readonly ItemNota[]): void {
-  for (const item of itens) {
-    const chave = normalizarNome(item.nome);
-    const existente = materiaisLocais.find((m) => normalizarNome(m.nome) === chave);
-    if (existente) movimentarLocal(existente.id, item.quantidade);
-    else
-      salvarLocal({
-        nome: item.nome,
-        unidade: item.unidade,
-        quantidadeAtual: item.quantidade,
-        estoqueMinimo: 0,
-      });
-  }
+  materiaisLocais = aplicarEntradaNota(materiaisLocais, itens, () => String(proximoId++));
 }
 
 // ---- operações ---------------------------------------------------------------------
+async function materiaisRemotos(): Promise<Material[]> {
+  return comoLista(await chamar("/materiais"), ["materiais", "content", "dados"])
+    .map(paraMaterial)
+    .filter((m): m is Material => m !== null);
+}
+
 export function listarMateriais(): Promise<Material[]> {
-  return comFallback(
-    async () =>
-      comoLista(await chamarEstoque("/materiais"), ["materiais", "content", "dados"])
-        .map(paraMaterial)
-        .filter((m): m is Material => m !== null),
-    () => materiaisLocais,
-  );
+  return comFallback(materiaisRemotos, () => materiaisLocais);
 }
 
 export function listarAvisosAbertos(): Promise<Aviso[]> {
   return comFallback(
     async () =>
-      comoLista(await chamarEstoque("/avisos?apenasAbertos=true"), ["avisos", "content", "dados"])
+      comoLista(await chamar("/avisos?apenasAbertos=true"), ["avisos", "content", "dados"])
         .map(paraAviso)
         .filter((a): a is Aviso => a !== null),
     avisosLocais,
   );
 }
 
-export function resolverAviso(id: string): Promise<void> {
+const movimentarRemoto = (id: string, deltaQuantidade: number): Promise<unknown> =>
+  chamar(`/materiais/${encodeURIComponent(id)}/movimentar`, json("PATCH", { deltaQuantidade }));
+
+/**
+ * Compra feita: resolve o aviso e dá entrada da quantidade sugerida no estoque.
+ * Se o servidor já somou a compra ao resolver, a entrada não é enviada de novo.
+ */
+export function resolverAviso(aviso: Aviso): Promise<void> {
+  const chave = normalizarNome(aviso.materialNome);
+  const achar = (lista: readonly Material[]) => lista.find((m) => normalizarNome(m.nome) === chave);
   return comFallback(
     async () => {
-      await chamarEstoque(`/avisos/${encodeURIComponent(id)}/resolver`, { method: "PATCH" });
+      const antes = achar(await materiaisRemotos());
+      await chamar(`/avisos/${encodeURIComponent(aviso.id)}/resolver`, { method: "PATCH" });
+      if (!antes) return;
+      const depois = achar(await materiaisRemotos());
+      if (!depois || depois.quantidadeAtual > antes.quantidadeAtual) return;
+      const delta = saldoAposCompra(depois, aviso.quantidadeSugerida) - depois.quantidadeAtual;
+      if (delta > 0) await movimentarRemoto(depois.id, delta);
     },
     () => {
-      // "Compra feita" também soma a quantidade sugerida ao estoque (como o servidor faz).
-      const aviso = avisosLocais().find((a) => a.id === id);
-      if (aviso && !avisosResolvidos.has(id)) {
-        avisosResolvidos.add(id);
-        const chave = normalizarNome(aviso.materialNome);
-        const existente = materiaisLocais.find((m) => normalizarNome(m.nome) === chave);
-        if (existente) {
-          materiaisLocais = materiaisLocais.map((m) =>
-            m.id === existente.id
-              ? { ...m, quantidadeAtual: m.quantidadeAtual + aviso.quantidadeSugerida }
-              : m,
-          );
-        } else {
-          materiaisLocais = [
-            ...materiaisLocais,
-            {
-              id: String(proximoId++),
-              nome: chave,
-              unidade: "UN",
-              quantidadeAtual: aviso.quantidadeSugerida,
-              estoqueMinimo: 0,
-            },
-          ];
-        }
-      }
+      materiaisLocais = aplicarCompra(materiaisLocais, aviso.materialNome, aviso.quantidadeSugerida);
     },
   );
 }
@@ -337,10 +261,7 @@ export function resolverAviso(id: string): Promise<void> {
 export function movimentarMaterial(id: string, deltaQuantidade: number): Promise<void> {
   return comFallback(
     async () => {
-      await chamarEstoque(
-        `/materiais/${encodeURIComponent(id)}/movimentar`,
-        json("PATCH", { deltaQuantidade }),
-      );
+      await movimentarRemoto(id, deltaQuantidade);
     },
     () => movimentarLocal(id, deltaQuantidade),
   );
@@ -349,51 +270,47 @@ export function movimentarMaterial(id: string, deltaQuantidade: number): Promise
 export function salvarMaterial(novo: NovoMaterial): Promise<void> {
   return comFallback(
     async () => {
-      await chamarEstoque("/materiais", json("POST", novo));
+      await chamar("/materiais", json("POST", novo));
     },
     () => salvarLocal(novo),
   );
 }
 
-/**
- * Uma chamada devolve os 5 níveis: trocar de nível na tela não chama o servidor de novo.
- * Se a API não responder, usa o plano local (mesmos números do back-end).
- */
 export function preverAntecipada(consulta: ConsultaPrevisao): Promise<ResultadoPrevisao> {
-  const local = () => planoLocal(consulta.aviso);
+  const local = () => previsaoLocal(buscarNivel(consulta.aviso));
   return comFallback<ResultadoPrevisao>(
     async () => {
-      const corpo = await chamar(
-        "/previsao/antecipada",
-        json("POST", montarPedidoPrevisao(consulta)),
-      );
-      const plano = interpretarPlano(corpo);
-      return plano ? { plano, origem: "api" } : { plano: local(), origem: "formato" };
+      const corpo = await chamar("/previsao/antecipada", json("POST", montarPedidoPrevisao(consulta)));
+      const itens = interpretarPrevisao(corpo);
+      const explicacao = ehRegistro(corpo)
+        ? primeiroTexto(corpo, ["explicacao", "justificativa", "cenario", "resumo", "mensagem"])
+        : null;
+      return itens ? { itens, origem: "api", explicacao } : { itens: local(), origem: "formato", explicacao };
     },
-    () => ({ plano: local(), origem: "local" }),
+    () => ({ itens: local(), origem: "local", explicacao: null }),
   );
 }
 
-export function extrairNota(arquivo: File): Promise<NotaExtraida> {
-  return comFallback<NotaExtraida>(
+/**
+ * Itens da nota: primeiro os que a API extrair; se ela estiver fora do ar, falhar
+ * ou não devolver itens, o arquivo é lido aqui mesmo no navegador. Lista vazia
+ * significa que nada pôde ser lido e o preenchimento é manual.
+ */
+export async function extrairNota(arquivo: File): Promise<ItemNota[]> {
+  const remotos = await comFallback<ItemNota[]>(
     async () => {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const corpo = await chamarEstoque(
-        "/notas-fiscais/extrair",
-        { method: "POST", body: form },
-        90000,
-      );
-      return {
-        itens: comoLista(corpo, ["itens", "itensExtraidos", "materiais"])
-          .map(paraItemNota)
-          .filter((i): i is ItemNota => i !== null),
-        extraidoPorIa: ehRegistro(corpo) && corpo["extraidoPorIa"] === true,
-        observacao: (ehRegistro(corpo) && primeiroTexto(corpo, ["observacao"])) || "",
-      };
+      const corpo = await chamar("/notas-fiscais/extrair", { method: "POST", body: form }, 90000);
+      return comoLista(corpo, ["itens", "itensExtraidos", "materiais"])
+        .map(paraItemNota)
+        .filter((i): i is ItemNota => i !== null && i.nome.trim() !== "");
     },
-    () => ({ itens: [], extraidoPorIa: false, observacao: "" }),
-  );
+    () => [],
+  ).catch((): ItemNota[] => []);
+  if (remotos.length > 0) return remotos;
+  const locais = await extrairItensLocais(arquivo).catch(() => []);
+  return locais.map((i) => ({ ...i, bruto: {} }));
 }
 
 export function confirmarNota(itens: readonly ItemNota[]): Promise<void> {
@@ -405,35 +322,8 @@ export function confirmarNota(itens: readonly ItemNota[]): Promise<void> {
         quantidade: i.quantidade,
         unidade: i.unidade.trim(),
       }));
-      await chamarEstoque("/notas-fiscais/confirmar", json("POST", { itensConfirmados }));
+      await chamar("/notas-fiscais/confirmar", json("POST", { itensConfirmados }));
     },
     () => confirmarLocal(itens),
-  );
-}
-
-/**
- * Manda as sugestões de compra da previsão para o back de estoque (POST /avisos/ia-local).
- * Elas aparecem na aba Estoque como avisos abertos, ao lado dos de estoque baixo.
- */
-export function registrarSugestoesDeCompra(sugestoes: readonly SugestaoCompra[]): Promise<void> {
-  return comFallback(
-    async () => {
-      for (const s of sugestoes) {
-        await chamarEstoque("/avisos/ia-local", json("POST", s));
-      }
-    },
-    () => {
-      avisosDaPrevisaoLocais = [
-        ...sugestoes.map((s, i) => ({
-          id: `previsao-${Date.now()}-${i}`,
-          materialNome: s.material,
-          quantidadeSugerida: s.quantidadeSugerida,
-          faixaMinima: s.faixaMinima,
-          faixaMaxima: s.faixaMaxima,
-          mensagem: s.mensagem,
-        })),
-        ...avisosDaPrevisaoLocais,
-      ];
-    },
   );
 }

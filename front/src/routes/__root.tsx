@@ -133,9 +133,6 @@ function RootComponent() {
       <div className="min-h-screen bg-background">
         <Cabecalho />
         <Outlet />
-        <footer className="mx-auto max-w-6xl px-4 pb-8 text-xs text-muted-foreground sm:px-6">
-          S.U.P.R.I. · HackaPel 2026 · Feito com software livre. A decisão final de compra é sempre do gestor.
-        </footer>
       </div>
       <Toaster richColors position="top-center" />
     </QueryClientProvider>
