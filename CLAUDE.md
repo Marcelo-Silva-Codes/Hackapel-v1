@@ -36,7 +36,15 @@ Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rod
 | `scripts/gerar_csv_pelotas.py` | `pelotas_domicilios.csv` (165.896 total; 29.651 risco; 10.680 alagados em 2024) |
 | `scripts/extrair_itens_licitacon.py` | `itens_licitacon.csv` (itens de telha/lona/madeira/prego em compras emergenciais) |
 | `scripts/cruzar_eventos_compras.py` | `eventos_x_compras.csv` e a taxa real de telhas por casa |
-| `scripts/gerar_inmet_diario.py` | `inmet_diario.csv` (fora do git, grande) e `inmet_estacoes.csv` |
+| `scripts/gerar_inmet_diario.py` | `inmet_diario.csv` (dia de Brasília; fora do git, grande) e `inmet_estacoes.csv` |
+| `curl -o dados/gerados/municipios_coordenadas.csv https://raw.githubusercontent.com/kelvins/municipios-brasileiros/main/csv/municipios.csv` | coordenadas dos municípios |
+| `scripts/gerar_eventos_clima.py` | `eventos_com_clima.csv` (4.706 eventos com estação a até 50 km e chuva/rajada de 3 dias) |
+
+## Modelos
+
+- **Durante o evento** (`previsao/`): regressão linear em log com desalojados e desabrigados (`POST /api/previsao`).
+- **Antes do evento** (`antes/`): Gradient Boosting (XGBoost via Tribuo) com tipo, região, mês, população, histórico do município (só eventos anteriores) e clima. Comparação: `.\mvnw.cmd -q compile exec:java "-Dexec.mainClass=br.com.hackapel.antes.CompararModelosAntes"`.
+- Taxas de material por casa: `previsao/TaxasCompras.java`, mediana das compras reais (`eventos_x_compras.csv`).
 
 ## Comandos
 

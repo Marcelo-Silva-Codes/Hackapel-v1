@@ -48,6 +48,14 @@
             <version>1.14.1</version>
         </dependency>
 
+        <!-- Tribuo (Oracle, licença Apache 2.0): biblioteca de machine learning em Java.
+             Aqui usamos a regressão por Gradient Boosting (XGBoost). -->
+        <dependency>
+            <groupId>org.tribuo</groupId>
+            <artifactId>tribuo-regression-xgboost</artifactId>
+            <version>4.3.2</version>
+        </dependency>
+
         <!-- Testes: JUnit 5, AssertJ, MockMvc. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

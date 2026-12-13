@@ -127,7 +127,7 @@ public final class ValidacaoCruzada {
      * Calcula as métricas comparando valores reais e previstos (ambos em log(1+casas)).
      * Para os erros em casas, voltamos da escala log com expm1(v) = e^v - 1.
      */
-    static MetricasValidacao metricas(double[] realLog, double[] previstoLog) {
+    public static MetricasValidacao metricas(double[] realLog, double[] previstoLog) {
         int n = realLog.length;
         double[] erroAbs = new double[n];
         double[] erroRel = new double[n];
