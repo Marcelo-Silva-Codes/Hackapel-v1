@@ -2,8 +2,8 @@
 Converte a planilha do Atlas Digital de Desastres (xlsx, 84 MB) em dois CSVs pequenos
 que o sistema Java lê ao subir:
 
-  dados/eventos_brasil_com_danos.csv  -> eventos usados no treino do modelo
-  dados/populacao_municipios.csv      -> população (Censo 2022) por código IBGE
+  dados/gerados/eventos_brasil_com_danos.csv  -> eventos usados no treino do modelo
+  dados/gerados/populacao_municipios.csv      -> população (Censo 2022) por código IBGE
 
 Por que um script separado, e não ler o xlsx direto no Java?
   - O xlsx tem ~260 MB de XML por aba. Ler isso toda vez que a aplicação sobe
@@ -12,42 +12,41 @@ Por que um script separado, e não ler o xlsx direto no Java?
     documentado aqui, num lugar só, e pode ser refeito a qualquer momento.
 
 Usa só a biblioteca padrão do Python (não precisa instalar pandas/openpyxl).
-Um arquivo .xlsx é um .zip com arquivos XML dentro; lemos o XML em "streaming"
-(iterparse) para não carregar 260 MB na memória de uma vez.
 
 Como rodar (na raiz do projeto):
-  python scripts/gerar_csv_eventos.py dados/BD_Atlas_1991_2025_com_populacao.xlsx
+  python scripts/gerar_csv_eventos.py
+  python scripts/gerar_csv_eventos.py <planilha.xlsx> <pasta_de_saida>   (opcional)
 """
 
 import csv
 import sys
-import unicodedata
-import zipfile
-import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
-# Namespace do XML do Excel: toda tag vem prefixada com ele.
-NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+# Permite importar o módulo vizinho mesmo rodando de outra pasta.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from leitor_xlsx import linhas_da_aba, sem_acento  # noqa: E402
+
+PLANILHA_PADRAO = "dados/atlas/BD_Atlas_1991_2025_com_populacao.xlsx"
+SAIDA_PADRAO = "dados/gerados"
 
 # Aba usada: valores em R$ corrigidos para dez/2024 (IGP-DI), para que valores de
 # anos diferentes possam ser comparados.
 ABA = "Atlas Valores Corrigidos"
 
 # Tipos de desastre que entram no modelo. A chave é a "descricao_tipologia" do Atlas
-# (sem acento, minúscula); o valor é o nome curto usado no sistema.
+# (sem acento, maiúscula); o valor é o nome curto usado no sistema.
 # "Vendavais e Ciclones" engloba vários códigos COBRADE (13215, 13112, 13212, 13111);
 # filtrar pela descrição pega todos eles, como no recorte original de 15.682 eventos.
 TIPOS = {
-    "enxurradas": "enxurrada",
-    "chuvas intensas": "chuva_intensa",
-    "inundacoes": "inundacao",
-    "vendavais e ciclones": "vendaval",
-    "granizo": "granizo",
-    "alagamentos": "alagamento",
-    "tornado": "tornado",
+    "ENXURRADAS": "enxurrada",
+    "CHUVAS INTENSAS": "chuva_intensa",
+    "INUNDACOES": "inundacao",
+    "VENDAVAIS E CICLONES": "vendaval",
+    "GRANIZO": "granizo",
+    "ALAGAMENTOS": "alagamento",
+    "TORNADO": "tornado",
 }
 
 # Colunas do Atlas que usamos (nome do cabeçalho na planilha).
@@ -72,17 +71,6 @@ CABECALHO_EVENTOS = [
 ]
 
 
-def sem_acento(texto: str) -> str:
-    """Remove acentos e passa para minúsculas, para comparar textos com segurança."""
-    normalizado = unicodedata.normalize("NFKD", texto)
-    return "".join(c for c in normalizado if not unicodedata.combining(c)).strip().lower()
-
-
-def letra_da_coluna(referencia: str) -> str:
-    """'AB12' -> 'AB'. No XML cada célula diz sua posição; ficamos só com a coluna."""
-    return "".join(c for c in referencia if c.isalpha())
-
-
 def data_excel(serial: str) -> str:
     """O Excel guarda datas como número de dias desde 30/12/1899. Converte para AAAA-MM-DD."""
     return (date(1899, 12, 30) + timedelta(days=int(float(serial)))).isoformat()
@@ -95,62 +83,10 @@ def inteiro(valor: str) -> int:
     return int(round(float(valor)))
 
 
-def caminho_da_aba(arquivo_zip: zipfile.ZipFile, nome_aba: str) -> str:
-    """Descobre qual XML interno (xl/worksheets/sheetN.xml) corresponde à aba pelo nome."""
-    workbook = ET.fromstring(arquivo_zip.read("xl/workbook.xml"))
-    relacoes = ET.fromstring(arquivo_zip.read("xl/_rels/workbook.xml.rels"))
-    destino_por_id = {r.get("Id"): r.get("Target") for r in relacoes}
-    for aba in workbook.iter(NS + "sheet"):
-        if aba.get("name") == nome_aba:
-            destino = destino_por_id[aba.get(NS_REL)].lstrip("/")
-            return destino if destino.startswith("xl/") else "xl/" + destino
-    raise SystemExit(f"Aba '{nome_aba}' não encontrada na planilha.")
-
-
-def textos_compartilhados(arquivo_zip: zipfile.ZipFile) -> list:
-    """Alguns xlsx guardam os textos numa tabela separada (sharedStrings); outros, dentro da célula."""
-    if "xl/sharedStrings.xml" not in arquivo_zip.namelist():
-        return []
-    textos = []
-    with arquivo_zip.open("xl/sharedStrings.xml") as f:
-        for _, el in ET.iterparse(f):
-            if el.tag == NS + "si":
-                textos.append("".join(t.text or "" for t in el.iter(NS + "t")))
-                el.clear()
-    return textos
-
-
-def linhas_da_aba(caminho_xlsx: str, nome_aba: str):
-    """Gera cada linha da aba como dicionário {nome_da_coluna: valor_texto}."""
-    with zipfile.ZipFile(caminho_xlsx) as z:
-        compartilhados = textos_compartilhados(z)
-        cabecalho = None  # letra da coluna -> nome do cabeçalho
-        with z.open(caminho_da_aba(z, nome_aba)) as f:
-            for _, el in ET.iterparse(f):
-                if el.tag != NS + "row":
-                    continue
-                valores = {}
-                for celula in el.iter(NS + "c"):
-                    v = celula.find(NS + "v")
-                    if v is not None:
-                        texto = v.text or ""
-                        if celula.get("t") == "s":  # índice na tabela de textos compartilhados
-                            texto = compartilhados[int(texto)]
-                    else:  # texto "inline", guardado dentro da própria célula
-                        texto = "".join(t.text or "" for t in celula.iter(NS + "t"))
-                    valores[letra_da_coluna(celula.get("r"))] = texto
-                el.clear()  # libera a memória da linha já lida
-                if cabecalho is None:
-                    cabecalho = valores
-                    continue
-                yield {nome: valores.get(letra, "") for letra, nome in cabecalho.items()}
-
-
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit("Uso: python scripts/gerar_csv_eventos.py dados/<planilha_do_atlas>.xlsx")
-    caminho_xlsx = sys.argv[1]
-    pasta_dados = Path(caminho_xlsx).parent
+    caminho_xlsx = sys.argv[1] if len(sys.argv) > 1 else PLANILHA_PADRAO
+    pasta_saida = Path(sys.argv[2] if len(sys.argv) > 2 else SAIDA_PADRAO)
+    pasta_saida.mkdir(parents=True, exist_ok=True)
 
     eventos = []
     populacao = {}           # cod_ibge -> população
@@ -197,13 +133,13 @@ def main():
     # Ordena por data para o arquivo ficar fácil de ler e o resultado ser sempre igual.
     eventos.sort(key=lambda e: (e[0], e[4], e[5]))
 
-    saida_eventos = pasta_dados / "eventos_brasil_com_danos.csv"
+    saida_eventos = pasta_saida / "eventos_brasil_com_danos.csv"
     with open(saida_eventos, "w", newline="", encoding="utf-8") as f:
         escritor = csv.writer(f)
         escritor.writerow(CABECALHO_EVENTOS)
         escritor.writerows(eventos)
 
-    saida_pop = pasta_dados / "populacao_municipios.csv"
+    saida_pop = pasta_saida / "populacao_municipios.csv"
     with open(saida_pop, "w", newline="", encoding="utf-8") as f:
         escritor = csv.writer(f)
         escritor.writerow(["cod_ibge", "populacao"])

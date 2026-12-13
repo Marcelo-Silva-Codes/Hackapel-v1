@@ -21,10 +21,22 @@ Back-end Java que, a partir de desastres climáticos anteriores do Brasil (Atlas
 
 ## Dados
 
-- `dados/BD_Atlas_1991_2025_com_populacao.xlsx`: planilha original (fora do git, 84 MB).
-- `python scripts/gerar_csv_eventos.py dados/BD_Atlas_1991_2025_com_populacao.xlsx` gera:
-  - `dados/eventos_brasil_com_danos.csv`: 15.682 eventos (enxurrada, chuva_intensa, inundacao, vendaval, granizo, alagamento, tornado) com casas danificadas ou destruídas > 0;
-  - `dados/populacao_municipios.csv`: população do Censo 2022 por `cod_ibge`.
+Brutos (fora do git), em `dados/`:
+- `atlas/BD_Atlas_1991_2025_com_populacao.xlsx`: Atlas Digital de Desastres + população (Censo 2022).
+- `pelotas/`: 3 planilhas do CNEFE/IBGE (domicílios totais, em área de risco, na área alagada em 2024).
+- `licitacon/licitacon_AAAA.zip`: compras do TCE-RS (ficam zipados; os scripts leem direto do ZIP).
+- `inmet/inmet_AAAA.zip`: estações meteorológicas automáticas (ficam zipados).
+- `outros/`: dados que não entram no modelo (CPDC, empenhos).
+
+Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rodar da raiz):
+
+| Script | Gera |
+|---|---|
+| `scripts/gerar_csv_eventos.py` | `eventos_brasil_com_danos.csv` (15.682 eventos, lido pelo Java) e `populacao_municipios.csv` |
+| `scripts/gerar_csv_pelotas.py` | `pelotas_domicilios.csv` (165.896 total; 29.651 risco; 10.680 alagados em 2024) |
+| `scripts/extrair_itens_licitacon.py` | `itens_licitacon.csv` (itens de telha/lona/madeira/prego em compras emergenciais) |
+| `scripts/cruzar_eventos_compras.py` | `eventos_x_compras.csv` e a taxa real de telhas por casa |
+| `scripts/gerar_inmet_diario.py` | `inmet_diario.csv` (fora do git, grande) e `inmet_estacoes.csv` |
 
 ## Comandos
 

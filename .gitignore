@@ -1,11 +1,19 @@
 # Segredos: nunca vão para o git
 .env
 
-# Saída do Maven
+# Saída do Maven e cache do Python
 target/
+__pycache__/
 
-# Planilhas originais: grandes demais para o git; os CSVs gerados a partir delas são versionados
+# Dados brutos: grandes demais para o git. Os CSVs gerados a partir deles (dados/gerados/) são versionados.
 dados/*.xlsx
+dados/atlas/
+dados/pelotas/
+dados/licitacon/
+dados/inmet/
+dados/outros/
+# Gerado, mas grande demais (> 20 MB): recriar com python scripts/gerar_inmet_diario.py
+dados/gerados/inmet_diario.csv
 
 # Notas pessoais de contexto
 contexto-hackapel.md
