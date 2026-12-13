@@ -38,7 +38,7 @@ Tudo o que ainda é estimativa, mock ou dado faltante fica registrado aqui.
   - Por isso ficam em listas separadas. Os números do RS são grandes (ex.: 3,1 cestas básicas por casa) porque incluem entregas repetidas ao longo de semanas.
 - **As taxas do RS são por casa atingida, não por família ou pessoa:** o Atlas só registra casas.
 - **Poucos eventos:** água mineral e lençol (5 eventos cada). A caixa d'água (2 eventos) ficou fora, pelo mínimo de 5.
-- **Fralda:** contada em unidades (UN), porque UN é a unidade mais comum. As 95 compras em pacote (PAC) não entram na conta.
+- **Fralda:** contada em **pacotes** (PAC), por decisão da equipe: 0,50 pacote por casa, com base em 5 eventos. As compras em unidades avulsas (UN, 12 eventos) não entram na conta, para não misturar unidades.
 - **Níveis → cenários:** amarelo = 0–2 m fora do dique; laranja = abaixo de 4 m fora do dique; vermelho = igual a 2024; roxo = abaixo de 4 m com o dique falhando. A correspondência foi definida pela equipe e precisa ser validada com a Defesa Civil.
 - **Materiais excluídos:** telha, madeira, prego e lona não são materiais de enchente (decisão da equipe).
 

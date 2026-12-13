@@ -12,8 +12,8 @@ Passo a passo:
   2. Itens cuja descrição tem uma palavra que COMEÇA com o nome do material (como já fazemos);
      serviços ficam de fora (mesmo filtro de cruzar_eventos_compras.py).
   3. Cada material é contado numa unidade só: a mais comum nas compras dele (UN e KIT contam
-     juntos para cestas e kits). Itens em outras unidades são mostrados, mas não somados:
-     somar "fardo" com "unidade" daria um número sem sentido.
+     juntos para cestas e kits), ou a escolhida pela equipe (fralda em pacote). Itens em outras
+     unidades são mostrados, mas não somados: somar "fardo" com "unidade" daria um número sem sentido.
   4. Cada compra é ligada ao evento de ENCHENTE (inundação, alagamento, enxurrada ou chuva
      intensa) mais recente do mesmo município, até 90 dias antes da compra.
   5. Por evento: unidades compradas ÷ casas atingidas (só eventos com pelo menos 20 casas).
@@ -62,6 +62,9 @@ MATERIAIS = {
 PADROES = {m: re.compile(p) for m, (p, _) in MATERIAIS.items()}
 # Cestas e kits: "UN" e "KIT" querem dizer a mesma coisa (uma cesta, um kit).
 UNIDADES_EQUIVALENTES = {"KIT": "UN"}
+# Unidade escolhida pela equipe, no lugar da mais comum. Fralda em pacote: mais fácil de comprar e
+# distribuir do que fralda avulsa (UN). Usa só as compras feitas em pacote, sem converter.
+UNIDADE_FIXA = {"fralda": "PAC"}
 
 
 def ler_eventos_enchente():
@@ -133,7 +136,7 @@ def main():
     unidades = defaultdict(Counter)
     for _, _, material, _, unidade, _ in itens:
         unidades[material][unidade] += 1
-    unidade_de = {m: c.most_common(1)[0][0] for m, c in unidades.items()}
+    unidade_de = {m: UNIDADE_FIXA.get(m, c.most_common(1)[0][0]) for m, c in unidades.items()}
 
     # 4. Liga cada item ao evento de enchente (mesmo município, até 90 dias antes).
     por_evento = defaultdict(Counter)   # (municipio, data) -> material -> quantidade
