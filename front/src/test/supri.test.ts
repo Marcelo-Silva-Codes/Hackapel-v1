@@ -6,6 +6,7 @@ import {
   cruzarPrevisaoComEstoque,
   estoqueBaixo,
   interpretarPlano,
+  montarSugestoesDeCompra,
   montarPedidoPrevisao,
   normalizarNome,
   planoLocal,
@@ -53,6 +54,13 @@ describe("níveis de resposta", () => {
 describe("cruzamento previsão x estoque", () => {
   it("normaliza nomes com trim e maiúsculas", () => {
     expect(normalizarNome("  colchao ")).toBe("COLCHAO");
+  });
+
+  it("casa o nome digitado no estoque com o código da previsão (acento, espaço, maiúscula)", () => {
+    expect(normalizarNome("Cesta básica")).toBe("CESTA_BASICA");
+    expect(normalizarNome("CESTA BÁSICA")).toBe("CESTA_BASICA");
+    expect(normalizarNome("cesta_basica")).toBe("CESTA_BASICA");
+    expect(normalizarNome("Gás GLP 13 kg")).toBe("GAS_GLP_13_KG");
   });
 
   it("calcula quanto falta comprar e nunca fica negativo", () => {
@@ -160,6 +168,35 @@ describe("pedido da previsão antecipada", () => {
       nivelSaoGoncaloM: 2.1,
       nivelLagoaM: 1.8,
       chuvaPrevistaMm: 75,
+    });
+  });
+});
+
+describe("avisos de compra a partir da previsão", () => {
+  it("sugere a falta do nível e a faixa do nível abaixo ao nível acima", () => {
+    const plano = planoLocal("laranja");
+    const estoque = [
+      { id: "1", nome: "Cesta básica", unidade: "UN", quantidadeAtual: 1000, estoqueMinimo: 0 },
+      // Colchão com saldo suficiente no laranja (375): não vira aviso.
+      { id: "2", nome: "COLCHAO", unidade: "UN", quantidadeAtual: 400, estoqueMinimo: 0 },
+    ];
+    const sugestoes = montarSugestoesDeCompra(plano, "laranja", estoque, "2026-12-15");
+    const cesta = sugestoes.find((s) => s.material === "CESTA_BASICA");
+    // Laranja: 4.391 cestas − 1.000 em estoque = 3.391. Amarelo: 1.858 − 1.000 = 858. Vermelho: 8.000 − 1.000 = 7.000.
+    expect(cesta).toMatchObject({ quantidadeSugerida: 3391, faixaMinima: 858, faixaMaxima: 7000 });
+    expect(cesta?.mensagem).toContain("15/12/2026");
+    expect(sugestoes.some((s) => s.material === "COLCHAO")).toBe(false);
+    // 18 materiais, 1 coberto (colchão) -> 17 avisos.
+    expect(sugestoes).toHaveLength(17);
+  });
+
+  it("no roxo a faixa máxima é a própria falta (não há nível acima)", () => {
+    const sugestoes = montarSugestoesDeCompra(planoLocal("roxo"), "roxo", [], "2026-12-15");
+    const cesta = sugestoes.find((s) => s.material === "CESTA_BASICA");
+    expect(cesta).toMatchObject({
+      quantidadeSugerida: 28589,
+      faixaMinima: 8000,
+      faixaMaxima: 28589,
     });
   });
 });

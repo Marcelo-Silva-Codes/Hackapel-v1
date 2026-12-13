@@ -1,6 +1,9 @@
-// Cliente da API do S.U.P.R.I. chamado direto do navegador (o back-end roda na
-// máquina do usuário). Quando a API não responde, cada operação cai num
-// estoque local em memória para a tela continuar utilizável.
+// Cliente da API do S.U.P.R.I. chamado direto do navegador (os back-ends rodam na
+// máquina do usuário). São dois servidores:
+//   - previsão (VITE_API_URL, padrão localhost:8080): POST /previsao/antecipada;
+//   - estoque  (VITE_ESTOQUE_URL, padrão localhost:8081): materiais, avisos e notas fiscais.
+// Quando um servidor não responde, a operação cai num estoque local em memória para a tela
+// continuar utilizável.
 import {
   CATALOGO,
   comoNumero,
@@ -16,10 +19,15 @@ import {
   type ConsultaPrevisao,
   type Material,
   type PlanoAntecipado,
+  type SugestaoCompra,
 } from "./dominio";
 
 const API_BASE = (
   (import.meta.env["VITE_API_URL"] as string | undefined) ?? "http://localhost:8080/api"
+).replace(/\/$/, "");
+/** Back de estoque (pasta estoque-api/), separado do back de previsão. */
+const ESTOQUE_BASE = (
+  (import.meta.env["VITE_ESTOQUE_URL"] as string | undefined) ?? "http://localhost:8081/api"
 ).replace(/\/$/, "");
 
 /** Erro devolvido pela API, com mensagem pronta para mostrar ao usuário. */
@@ -49,10 +57,15 @@ export function assinarModoLocal(f: () => void): () => void {
 export const lerModoLocal = (): boolean => modoLocal;
 
 // ---- chamada HTTP ------------------------------------------------------------------
-async function chamar(caminho: string, init?: RequestInit, tempoMs = 8000): Promise<unknown> {
+async function chamar(
+  caminho: string,
+  init?: RequestInit,
+  tempoMs = 8000,
+  base = API_BASE,
+): Promise<unknown> {
   let resp: Response;
   try {
-    resp = await fetch(`${API_BASE}${caminho}`, { ...init, signal: AbortSignal.timeout(tempoMs) });
+    resp = await fetch(`${base}${caminho}`, { ...init, signal: AbortSignal.timeout(tempoMs) });
   } catch {
     throw new ApiIndisponivel();
   }
@@ -76,6 +89,10 @@ async function chamar(caminho: string, init?: RequestInit, tempoMs = 8000): Prom
   }
   return corpo;
 }
+
+/** Mesma chamada, no back de estoque. */
+const chamarEstoque = (caminho: string, init?: RequestInit, tempoMs = 8000) =>
+  chamar(caminho, init, tempoMs, ESTOQUE_BASE);
 
 const json = (metodo: string, corpo: unknown): RequestInit => ({
   method: metodo,
@@ -198,8 +215,15 @@ let materiaisLocais: Material[] = CATALOGO.map((m, i) => {
 });
 let proximoId = materiaisLocais.length + 1;
 const avisosResolvidos = new Set<string>();
+/** Avisos gerados pela previsão quando o back de estoque não responde. */
+let avisosDaPrevisaoLocais: Aviso[] = [];
 
 function avisosLocais(): Aviso[] {
+  const daPrevisao = avisosDaPrevisaoLocais.filter((a) => !avisosResolvidos.has(a.id));
+  return [...daPrevisao, ...avisosDeEstoqueBaixoLocais()];
+}
+
+function avisosDeEstoqueBaixoLocais(): Aviso[] {
   return materiaisLocais
     .filter((m) => estoqueBaixo(m) && !avisosResolvidos.has(m.id))
     .map((m) => {
@@ -256,7 +280,7 @@ function confirmarLocal(itens: readonly ItemNota[]): void {
 export function listarMateriais(): Promise<Material[]> {
   return comFallback(
     async () =>
-      comoLista(await chamar("/materiais"), ["materiais", "content", "dados"])
+      comoLista(await chamarEstoque("/materiais"), ["materiais", "content", "dados"])
         .map(paraMaterial)
         .filter((m): m is Material => m !== null),
     () => materiaisLocais,
@@ -266,7 +290,7 @@ export function listarMateriais(): Promise<Material[]> {
 export function listarAvisosAbertos(): Promise<Aviso[]> {
   return comFallback(
     async () =>
-      comoLista(await chamar("/avisos?apenasAbertos=true"), ["avisos", "content", "dados"])
+      comoLista(await chamarEstoque("/avisos?apenasAbertos=true"), ["avisos", "content", "dados"])
         .map(paraAviso)
         .filter((a): a is Aviso => a !== null),
     avisosLocais,
@@ -276,7 +300,7 @@ export function listarAvisosAbertos(): Promise<Aviso[]> {
 export function resolverAviso(id: string): Promise<void> {
   return comFallback(
     async () => {
-      await chamar(`/avisos/${encodeURIComponent(id)}/resolver`, { method: "PATCH" });
+      await chamarEstoque(`/avisos/${encodeURIComponent(id)}/resolver`, { method: "PATCH" });
     },
     () => {
       avisosResolvidos.add(id);
@@ -287,7 +311,7 @@ export function resolverAviso(id: string): Promise<void> {
 export function movimentarMaterial(id: string, deltaQuantidade: number): Promise<void> {
   return comFallback(
     async () => {
-      await chamar(
+      await chamarEstoque(
         `/materiais/${encodeURIComponent(id)}/movimentar`,
         json("PATCH", { deltaQuantidade }),
       );
@@ -299,7 +323,7 @@ export function movimentarMaterial(id: string, deltaQuantidade: number): Promise
 export function salvarMaterial(novo: NovoMaterial): Promise<void> {
   return comFallback(
     async () => {
-      await chamar("/materiais", json("POST", novo));
+      await chamarEstoque("/materiais", json("POST", novo));
     },
     () => salvarLocal(novo),
   );
@@ -329,7 +353,11 @@ export function extrairNota(arquivo: File): Promise<NotaExtraida> {
     async () => {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const corpo = await chamar("/notas-fiscais/extrair", { method: "POST", body: form }, 90000);
+      const corpo = await chamarEstoque(
+        "/notas-fiscais/extrair",
+        { method: "POST", body: form },
+        90000,
+      );
       return {
         itens: comoLista(corpo, ["itens", "itensExtraidos", "materiais"])
           .map(paraItemNota)
@@ -350,8 +378,35 @@ export function confirmarNota(itens: readonly ItemNota[]): Promise<void> {
         quantidade: i.quantidade,
         unidade: i.unidade.trim(),
       }));
-      await chamar("/notas-fiscais/confirmar", json("POST", { itensConfirmados }));
+      await chamarEstoque("/notas-fiscais/confirmar", json("POST", { itensConfirmados }));
     },
     () => confirmarLocal(itens),
+  );
+}
+
+/**
+ * Manda as sugestões de compra da previsão para o back de estoque (POST /avisos/ia-local).
+ * Elas aparecem na aba Estoque como avisos abertos, ao lado dos de estoque baixo.
+ */
+export function registrarSugestoesDeCompra(sugestoes: readonly SugestaoCompra[]): Promise<void> {
+  return comFallback(
+    async () => {
+      for (const s of sugestoes) {
+        await chamarEstoque("/avisos/ia-local", json("POST", s));
+      }
+    },
+    () => {
+      avisosDaPrevisaoLocais = [
+        ...sugestoes.map((s, i) => ({
+          id: `previsao-${Date.now()}-${i}`,
+          materialNome: s.material,
+          quantidadeSugerida: s.quantidadeSugerida,
+          faixaMinima: s.faixaMinima,
+          faixaMaxima: s.faixaMaxima,
+          mensagem: s.mensagem,
+        })),
+        ...avisosDaPrevisaoLocais,
+      ];
+    },
   );
 }

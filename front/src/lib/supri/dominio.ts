@@ -1,7 +1,19 @@
 // Regras de domínio do S.U.P.R.I. (puras, sem rede): níveis de resposta, leitura do plano
 // devolvido pelo back-end, plano local de demonstração e cruzamento previsão x estoque.
 
-export const normalizarNome = (nome: string): string => nome.trim().toUpperCase();
+/**
+ * Chave de comparação de materiais: sem acento, maiúscula, espaços e símbolos viram "_".
+ * Assim "Cesta básica" (digitado no estoque), "CESTA BÁSICA" (salvo pelo back de estoque) e
+ * "cesta_basica" (código da previsão) são o mesmo material no cruzamento.
+ */
+export const normalizarNome = (nome: string): string =>
+  nome
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 
 export type NivelId = "verde" | "amarelo" | "laranja" | "vermelho" | "roxo";
 
@@ -260,6 +272,54 @@ export function cruzarPrevisaoComEstoque(
       cadastrado: estoque !== undefined,
     };
   });
+}
+
+// ---- avisos de compra a partir da previsão -----------------------------------------
+
+/** Corpo de POST /avisos/ia-local no back de estoque. */
+export interface SugestaoCompra {
+  material: string;
+  quantidadeSugerida: number;
+  faixaMinima: number;
+  faixaMaxima: number;
+  mensagem: string;
+}
+
+/**
+ * Para cada material com falta no nível escolhido, uma sugestão de compra:
+ * quantidade = falta (necessário − saldo); faixa = falta no nível abaixo até a falta no nível
+ * acima (o que comprar se o evento for um pouco menor ou maior que o previsto).
+ */
+export function montarSugestoesDeCompra(
+  plano: PlanoAntecipado,
+  nivelId: NivelId,
+  materiais: readonly Material[],
+  dataPrevista: string,
+): SugestaoCompra[] {
+  const i = NIVEIS.findIndex((n) => n.id === nivelId);
+  const doNivel = (j: number) => {
+    const id = NIVEIS[Math.min(Math.max(j, 0), NIVEIS.length - 1)]!.id;
+    const x = plano.niveis.find((p) => p.id === id);
+    return x ? [...x.abrigo, ...x.familias] : [];
+  };
+  const necessarioEm = (itens: ItemPrevisao[], chave: string) =>
+    itens.find((it) => normalizarNome(it.material) === chave)?.quantidade ?? 0;
+  const abaixo = doNivel(i - 1);
+  const acima = doNivel(i + 1);
+  const nivel = NIVEIS[i]!;
+  const data = dataPrevista.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
+
+  return cruzarPrevisaoComEstoque(doNivel(i), materiais)
+    .filter((l) => l.falta > 0)
+    .map((l) => ({
+      material: l.chave,
+      quantidadeSugerida: l.falta,
+      faixaMinima: Math.min(l.falta, Math.max(0, necessarioEm(abaixo, l.chave) - l.saldo)),
+      faixaMaxima: Math.max(l.falta, necessarioEm(acima, l.chave) - l.saldo),
+      mensagem:
+        `Previsão de enchente para ${data}, nível ${nivel.rotulo}: necessário ${l.necessario} ${l.unidade}, ` +
+        `saldo ${l.saldo}. Faixa: do nível abaixo ao nível acima.`,
+    }));
 }
 
 // ---- leitura de JSON ---------------------------------------------------------------

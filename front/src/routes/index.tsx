@@ -21,12 +21,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { materiaisQuery, previsaoQuery } from "@/hooks/use-supri";
+import { materiaisQuery, previsaoQuery, useGerarAvisos } from "@/hooks/use-supri";
 import {
   NIVEIS,
   NIVEL_PADRAO,
   comoNumero,
   cruzarPrevisaoComEstoque,
+  montarSugestoesDeCompra,
   rotuloCompleto,
   type ConsultaPrevisao,
   type LinhaPlano,
@@ -169,6 +170,7 @@ function PlanoPage() {
   const totalLinhas = linhasAbrigo.length + linhasFamilias.length;
   const comFalta = [...linhasAbrigo, ...linhasFamilias].filter((l) => l.falta > 0).length;
   const carregando = previsao.isPending || materiais.isPending;
+  const gerarAvisos = useGerarAvisos();
 
   function calcular(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -421,19 +423,41 @@ function PlanoPage() {
                 </p>
               </div>
               {!carregando && (
-                <p
-                  className={`rounded-md px-3 py-2 text-sm font-semibold ${
-                    comFalta > 0
-                      ? "bg-alert-soft text-alert-strong"
-                      : "bg-success-soft text-success"
-                  }`}
-                >
-                  {totalLinhas === 0
-                    ? "Nenhum material a comprar neste nível"
-                    : comFalta > 0
-                      ? `${comFalta} de ${totalLinhas} materiais com falta`
-                      : "Estoque cobre todos os materiais"}
-                </p>
+                <div className="flex flex-col items-end gap-2">
+                  <p
+                    className={`rounded-md px-3 py-2 text-sm font-semibold ${
+                      comFalta > 0
+                        ? "bg-alert-soft text-alert-strong"
+                        : "bg-success-soft text-success"
+                    }`}
+                  >
+                    {totalLinhas === 0
+                      ? "Nenhum material a comprar neste nível"
+                      : comFalta > 0
+                        ? `${comFalta} de ${totalLinhas} materiais com falta`
+                        : "Estoque cobre todos os materiais"}
+                  </p>
+                  {comFalta > 0 && plano && (
+                    // Cada material com falta vira um aviso de compra na aba Estoque
+                    // (POST /avisos/ia-local no back de estoque). O gestor decide a compra lá.
+                    <Button
+                      variant="outline"
+                      disabled={gerarAvisos.isPending}
+                      onClick={() =>
+                        gerarAvisos.mutate(
+                          montarSugestoesDeCompra(
+                            plano,
+                            nivel.id,
+                            materiais.data ?? [],
+                            consulta.data,
+                          ),
+                        )
+                      }
+                    >
+                      {gerarAvisos.isPending ? "Gerando avisos…" : "Gerar avisos de compra"}
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
 

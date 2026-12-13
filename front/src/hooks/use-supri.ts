@@ -11,12 +11,13 @@ import {
   mensagemDeErro,
   movimentarMaterial,
   preverAntecipada,
+  registrarSugestoesDeCompra,
   resolverAviso,
   salvarMaterial,
   type ItemNota,
   type NovoMaterial,
 } from "@/lib/supri/api";
-import type { ConsultaPrevisao } from "@/lib/supri/dominio";
+import type { ConsultaPrevisao, SugestaoCompra } from "@/lib/supri/dominio";
 
 export const materiaisQuery = queryOptions({ queryKey: ["materiais"], queryFn: listarMateriais });
 export const avisosQuery = queryOptions({ queryKey: ["avisos"], queryFn: listarAvisosAbertos });
@@ -48,9 +49,17 @@ function useAlteracao<T>(acao: (entrada: T) => Promise<void>, sucesso?: string) 
   });
 }
 
-export const useResolverAviso = () => useAlteracao((id: string) => resolverAviso(id), "Aviso resolvido.");
+export const useResolverAviso = () =>
+  useAlteracao((id: string) => resolverAviso(id), "Aviso resolvido.");
 export const useMovimentar = () =>
   useAlteracao(({ id, delta }: { id: string; delta: number }) => movimentarMaterial(id, delta));
-export const useSalvarMaterial = () => useAlteracao((m: NovoMaterial) => salvarMaterial(m), "Material salvo.");
+export const useSalvarMaterial = () =>
+  useAlteracao((m: NovoMaterial) => salvarMaterial(m), "Material salvo.");
 export const useConfirmarNota = () =>
   useAlteracao((itens: ItemNota[]) => confirmarNota(itens), "Entrada registrada no estoque.");
+/** Plano -> avisos de compra no estoque (um por material com falta). */
+export const useGerarAvisos = () =>
+  useAlteracao(
+    (sugestoes: SugestaoCompra[]) => registrarSugestoesDeCompra(sugestoes),
+    "Avisos de compra gerados. Veja na aba Estoque, Avisos e Notas Fiscais.",
+  );

@@ -67,7 +67,15 @@ Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rod
 - **Antes do evento** (`antes/`): Gradient Boosting (XGBoost via Tribuo) com tipo, região, mês, população, histórico do município (só eventos anteriores) e clima. Comparação: `.\mvnw.cmd -q compile exec:java "-Dexec.mainClass=br.com.hackapel.antes.CompararModelosAntes"`.
 - Taxas de material por casa: `previsao/TaxasCompras.java`, mediana das compras reais (`eventos_x_compras.csv`).
 
+## Sistema completo (S.U.P.R.I.)
+
+- **Previsão** (este projeto, raiz): porta 8080. CORS liberado para o front em `cors.origens` (`application.yml`).
+- **Estoque** (`estoque-api/`, código do colega, Spring Boot 4.2 + PostgreSQL `hackapel_db` + Gemini): porta 8081. Materiais, avisos de compra (`/api/avisos/ia-local` recebe as sugestões da previsão) e notas fiscais. Senha do banco só por variável de ambiente (`DB_PASSWORD`). Mexer o mínimo no código dele.
+- **Front** (`front/`, TanStack/Lovable): porta 5173. Chama a previsão em `VITE_API_URL` (8080) e o estoque em `VITE_ESTOQUE_URL` (8081). Cruza previsão × estoque no navegador (nomes comparados sem acento/espaço: "Cesta básica" = `cesta_basica`). Regras em `front/src/lib/supri/dominio.ts`; testes: `npx vitest run` dentro de `front/`.
+
 ## Comandos
 
 - Testes: `.\mvnw.cmd test`
 - Subir: `.\mvnw.cmd spring-boot:run` (porta 8080)
+- Estoque: em `estoque-api/`, `$env:DB_PASSWORD="..."; .\mvnw.cmd spring-boot:run` (porta 8081)
+- Front: em `front/`, `npm run dev` (porta 5173)
