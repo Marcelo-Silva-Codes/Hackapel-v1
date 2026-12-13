@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { AvisoGestor } from "@/components/supri/cabecalho";
 import { Button } from "@/components/ui/button";
@@ -121,6 +121,39 @@ const ORIGEM = {
 
 const cartao = "rounded-lg border border-border bg-card p-4 shadow-card sm:p-6";
 
+// ---- última consulta no localStorage -------------------------------------------------
+// A consulta calculada fica no endereço da página (?data=...&aviso=...). Ao trocar de aba e voltar
+// pelo menu, o endereço volta sem esses parâmetros e a consulta sumia. Por isso a última consulta
+// também fica salva no navegador e é restaurada quando a página abre sem consulta.
+const CHAVE_CONSULTA = "supri:ultima-consulta";
+
+function salvarConsulta(busca: Busca): void {
+  try {
+    localStorage.setItem(CHAVE_CONSULTA, JSON.stringify(busca));
+  } catch {
+    // Navegador sem localStorage (modo privado, bloqueado): só não lembra a consulta.
+  }
+}
+
+function lerConsultaSalva(): Busca | null {
+  try {
+    const bruto = localStorage.getItem(CHAVE_CONSULTA);
+    if (!bruto) return null;
+    const busca = validarBusca(JSON.parse(bruto) as Record<string, unknown>);
+    return consultaDaBusca(busca) ? busca : null;
+  } catch {
+    return null;
+  }
+}
+
+const formDaConsulta = (c: ConsultaPrevisao) => ({
+  data: c.data,
+  aviso: c.aviso,
+  saoGoncalo: String(c.nivelSaoGoncaloM),
+  lagoa: String(c.nivelLagoaM),
+  chuva: String(c.chuvaPrevistaMm),
+});
+
 function PlanoPage() {
   const busca = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -132,14 +165,28 @@ function PlanoPage() {
   const consulta = informada;
   const nivelInformado = informada ? nivelDe(informada.aviso) : undefined;
 
-  const [form, setForm] = useState(() => ({
-    data: informada?.data ?? DATA_PADRAO,
-    aviso: informada?.aviso ?? NIVEL_PADRAO.id,
-    saoGoncalo: informada ? String(informada.nivelSaoGoncaloM) : "",
-    lagoa: informada ? String(informada.nivelLagoaM) : "",
-    chuva: informada ? String(informada.chuvaPrevistaMm) : "",
-  }));
+  const [form, setForm] = useState(() =>
+    informada
+      ? formDaConsulta(informada)
+      : { data: DATA_PADRAO, aviso: NIVEL_PADRAO.id, saoGoncalo: "", lagoa: "", chuva: "" },
+  );
   const [erro, setErro] = useState("");
+
+  // Com consulta no endereço: guarda (inclui o nível em comparação). Sem consulta: restaura a última.
+  // Fica num efeito porque o localStorage só existe no navegador (a página também é gerada no servidor).
+  useEffect(() => {
+    if (informada) {
+      salvarConsulta(busca);
+      return;
+    }
+    const salva = lerConsultaSalva();
+    if (salva) {
+      const c = consultaDaBusca(salva);
+      if (c) setForm(formDaConsulta(c));
+      void navigate({ to: ".", search: salva, replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reage só a mudanças do endereço
+  }, [busca]);
 
   const materiais = useQuery(materiaisQuery);
   const previsao = useQuery(previsaoQuery(consulta));
