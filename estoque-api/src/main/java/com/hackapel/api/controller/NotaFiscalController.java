@@ -4,6 +4,7 @@ import com.hackapel.api.exception.RecursoNaoEncontradoException;
 import com.hackapel.api.model.EventoClimatico;
 import com.hackapel.api.model.MaterialEstoque;
 import com.hackapel.api.service.GestaoEstoqueService;
+import com.hackapel.api.service.LeitorNotaFiscalService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -37,16 +38,19 @@ public class NotaFiscalController {
             Pattern.compile("\"%s\"\\s*:\\s*(-?\\d+)");
 
     private final GestaoEstoqueService gestaoEstoqueService;
+    private final LeitorNotaFiscalService leitorNota;
     private final RestClient restClient;
     private final String apiKey;
     private final String model;
 
     public NotaFiscalController(
             GestaoEstoqueService gestaoEstoqueService,
+            LeitorNotaFiscalService leitorNota,
             @Value("${gemini.api-key:}") String apiKey,
             @Value("${gemini.model:gemini-2.5-flash-lite}") String model
     ) {
         this.gestaoEstoqueService = gestaoEstoqueService;
+        this.leitorNota = leitorNota;
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = model != null ? model.trim() : "gemini-2.5-flash-lite";
         this.restClient = RestClient.builder()
@@ -72,8 +76,25 @@ public class NotaFiscalController {
             List<ItemExtraidoNota> itensConfirmados
     ) {}
 
+    /**
+     * Prévia da nota: XML da NF-e (direto), PDF ou foto (Groq), via LeitorNotaFiscalService.
+     * Não grava nada; o gestor confere e confirma em /confirmar.
+     * estoqueMinimoSugerido = 0: a nota não diz o mínimo, e 0 evita que a confirmação troque o
+     * mínimo já cadastrado (darEntradaPorNota só troca o mínimo quando ele vem maior que 0).
+     */
     @PostMapping(value = "/extrair", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public PreviaNotaResponse extrairNota(@RequestParam("arquivo") MultipartFile arquivo) {
+    public PreviaNotaResponse extrairNota(@RequestParam("arquivo") MultipartFile arquivo) throws java.io.IOException {
+        String nomeArquivo = arquivo.getOriginalFilename() != null ? arquivo.getOriginalFilename() : "nota";
+        LeitorNotaFiscalService.Leitura leitura =
+                leitorNota.ler(nomeArquivo, arquivo.getContentType(), arquivo.getBytes());
+        return new PreviaNotaResponse(nomeArquivo, leitura.automatico(), leitura.observacao(),
+                leitura.itens().stream()
+                        .map(i -> new ItemExtraidoNota(i.nome(), i.unidade(), i.quantidade(), 0))
+                        .toList());
+    }
+
+    /** Leitura antiga com o Gemini (texto do arquivo). Mantida para referência; não está mais ligada a rota. */
+    PreviaNotaResponse extrairNotaComGemini(MultipartFile arquivo) {
         String nomeArquivo = arquivo.getOriginalFilename() != null ? arquivo.getOriginalFilename() : "nota";
 
         if (apiKey.isBlank()) {
