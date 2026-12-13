@@ -67,21 +67,26 @@ public record EnchentePropriedades(
      * @param moradoresPorDomicilio média de Pelotas (IBGE, Censo 2022)
      * @param dias                  dias de atendimento considerados na conta
      * @param intervaloEntregaDias  de quantos em quantos dias os itens "por-entrega" são entregues de novo
+     * @param bebes0a2Anos          crianças de 0 a 2 anos em Pelotas (Censo 2022), para a fralda
+     * @param populacao             população de Pelotas (Censo 2022): bebês ÷ população = 3,04%
+     * @param fraldasPorPacote      para converter fraldas em pacotes
      * @param itens                 os materiais, na ordem em que aparecem na resposta
      */
     public record Familias(String arquivoTaxas, int minEventos, BigDecimal moradoresPorDomicilio, int dias,
-                           int intervaloEntregaDias, List<ItemFamilia> itens) {
+                           int intervaloEntregaDias, int bebes0a2Anos, int populacao, int fraldasPorPacote,
+                           List<ItemFamilia> itens) {
     }
 
     /**
      * Um material da lista das famílias e a regra que dá a quantidade.
      *
-     * @param regra       por-familia, por-residencia, por-pessoa-fora-de-casa ou taxa-rs
-     * @param quantidade  quanto por família/residência/pessoa (não usado em taxa-rs)
+     * @param regra       por-familia, por-residencia, por-pessoa-fora-de-casa, por-bebe ou taxa-rs
+     * @param quantidade  quanto por família/residência/pessoa/bebê (não usado em taxa-rs)
      * @param porEntrega  true = repete a cada intervaloEntregaDias
+     * @param porDia      true = multiplica pelos dias de atendimento (ex.: fraldas por dia)
      */
     public record ItemFamilia(String codigo, String categoria, String unidade, String regra, BigDecimal quantidade,
-                              boolean porEntrega) {
+                              boolean porEntrega, boolean porDia) {
     }
 
     /** Cortes da régua do São Gonçalo (m), em ordem: cada corte atingido sobe um nível a partir do 1. */

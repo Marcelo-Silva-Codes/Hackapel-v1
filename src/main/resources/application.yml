@@ -102,27 +102,39 @@ enchente:
     dias: 15
     # Cesta, kit de higiene e água são entregues de novo a cada 15 dias (decisão da equipe).
     intervalo-entrega-dias: 15
+    # Fralda pela necessidade: crianças de 0 a 2 anos em Pelotas (0, 1 e 2 anos: 3.156 + 3.227 + 3.524)
+    # sobre a população total, Censo 2022 (IBGE/SIDRA, tabela 9514). Dá 3,04% das pessoas atingidas.
+    bebes-0-a-2-anos: 9907
+    populacao: 325685
+    # Fraldas por pacote: estimativa da equipe (pacote comum de 30). Ver docs/pendencias.md.
+    fraldas-por-pacote: 30
     # regra:
     #   por-familia            quantidade × famílias × frações de até 4 pessoas (2,48 moradores = 1 fração)
     #   por-residencia         quantidade × famílias (1 família = 1 residência)
     #   por-pessoa-fora-de-casa quantidade × pessoas desalojadas/desabrigadas (2.000 em 2024, proporcional)
+    #   por-bebe               bebês (pessoas atingidas × 3,04%) × quantidade por dia × dias ÷ fraldas-por-pacote
     #   taxa-rs                famílias × mediana do que as prefeituras do RS compraram por casa atingida
-    #                          (para o que a portaria não cobre; taxas_enchente.csv)
-    # por-entrega: true = repete a cada intervalo-entrega-dias.
+    #                          (taxas_enchente.csv). Hoje nenhum item usa: as medianas do RS não olhavam
+    #                          quantas pessoas ou bebês havia e davam números altos (ex.: 9.690
+    #                          travesseiros para 2.000 pessoas fora de casa). Fica como opção.
+    # por-entrega: true = repete a cada intervalo-entrega-dias. por-dia: true = multiplica pelos dias.
     itens:
       - { codigo: cesta_basica, categoria: alimentacao, unidade: UN, regra: por-familia, quantidade: 1, por-entrega: true }    # art. 3º, I
       - { codigo: agua_mineral, categoria: alimentacao, unidade: L, regra: por-familia, quantidade: 20, por-entrega: true }   # art. 3º, VI
       - { codigo: kit_higiene, categoria: higiene, unidade: UN, regra: por-familia, quantidade: 1, por-entrega: true }        # art. 3º, IV
       - { codigo: kit_limpeza, categoria: limpeza, unidade: UN, regra: por-residencia, quantidade: 1 }                       # art. 3º, V
       - { codigo: lencol, categoria: dormitorio, unidade: UN, regra: por-pessoa-fora-de-casa, quantidade: 2 }               # art. 3º, III
-      - { codigo: cobertor, regra: taxa-rs }
-      - { codigo: travesseiro, regra: taxa-rs }
-      - { codigo: fralda, regra: taxa-rs }
+      # Cobertor e travesseiro: 1 por pessoa fora de casa, a mesma base do lençol (decisão da equipe).
+      - { codigo: cobertor, categoria: dormitorio, unidade: UN, regra: por-pessoa-fora-de-casa, quantidade: 1 }
+      - { codigo: travesseiro, categoria: dormitorio, unidade: UN, regra: por-pessoa-fora-de-casa, quantidade: 1 }
+      # Fralda: 6 por bebê por dia (estimativa da equipe) × 15 dias, em pacotes.
+      - { codigo: fralda, categoria: higiene, unidade: PAC, regra: por-bebe, quantidade: 6, por-dia: true }
 
   # --- Fontes da lista antecipada (não vão na resposta; ficam aqui para conferência) ---
   # - Casas de cada nível: CNEFE/IBGE 2022 x áreas baixas do Decreto Municipal 7.072/2025.
   # - Abrigo: compras emergenciais da Prefeitura de Pelotas, mai–set/2024 (LicitaCon/TCE-RS), proporcionais às casas; pessoas em abrigos: 683 no pico (12/05/2024).
   # - Famílias atingidas: 8.000 famílias no Auxílio Reconstrução em 2024 (10.680 casas), proporcionais às casas do nível; 2,48 moradores por domicílio (IBGE, Censo 2022).
   # - Cesta, kit de higiene, kit de limpeza, água e lençol: Portaria GAB/SDS nº 2976/2025 (Defesa Civil de Pernambuco, art. 3º), para 15 dias com entrega a cada 15 dias.
-  # - Cobertor, travesseiro e fralda: mediana por casa atingida das compras emergenciais de prefeituras do RS em enchentes (LicitaCon × Atlas Digital de Desastres).
+  # - Cobertor e travesseiro: 1 por pessoa fora de casa (2.000 em 2024, proporcional às casas).
+  # - Fralda: crianças de 0 a 2 anos (3,04% da população de Pelotas, IBGE Censo 2022) × 6 por dia × 15 dias, em pacotes de 30.
   # - Nível pela régua do São Gonçalo: atenção em 2,10 m (Prefeitura de Pelotas) e pico de 2024 em 3,04 m; os cortes de 2,50 m e 3,50 m são provisórios.

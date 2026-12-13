@@ -13,7 +13,6 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -144,23 +143,21 @@ class PlanoAntecipadoControllerTest {
                 .containsEntry("agua_mineral", 160000L)   // 20 L por família
                 .containsEntry("kit_limpeza", 8000L)      // 1 por residência
                 .containsEntry("lencol", 4000L);          // 2 por pessoa fora de casa
-        // O que a portaria não cobre: famílias × mediana do RS (cobertor 0,7755 -> 6.204).
-        assertThat(f).containsEntry("cobertor", 6204L).containsKeys("travesseiro", "fralda");
+        // Cobertor e travesseiro: 1 por pessoa fora de casa (mesma base do lençol).
+        assertThat(f).containsEntry("cobertor", 2000L).containsEntry("travesseiro", 2000L);
+        // Fralda: 19.840 pessoas × 3,04% = 604 bebês × 6 por dia × 15 dias = 54.360 fraldas ÷ 30 = 1.812 pacotes.
+        assertThat(f).containsEntry("fralda", 1812L);
         assertThat(f).doesNotContainKeys("caixa_dagua", "colchao", "telha");
     }
 
     @Test
-    void itensDaPortariaNaoDependemDeEventosEOsDoRSTemPeloMenos5() throws Exception {
+    void familiasPelaNecessidadeNaoDependemDeEventos() throws Exception {
         JsonNode laranja = pedir("laranja").get("niveis").get(2);
-        Set<String> daPortaria = Set.of("cesta_basica", "kit_higiene", "agua_mineral", "kit_limpeza", "lencol");
-        laranja.at("/familiasAtingidas/materiais").forEach(m -> {
-            int eventos = m.get("baseadoEmEventos").asInt();
-            if (daPortaria.contains(m.get("material").asText())) {
-                assertThat(eventos).isZero();
-            } else {
-                assertThat(eventos).isGreaterThanOrEqualTo(5);
-            }
-        });
+        // Todos os itens das famílias vêm de norma ou necessidade (nenhum usa a mediana do RS).
+        laranja.at("/familiasAtingidas/materiais").forEach(m ->
+                assertThat(m.get("baseadoEmEventos").asInt()).isZero());
+        // Laranja: 4.391 famílias -> 10.890 pessoas -> 332 bebês × 90 fraldas = 29.880 ÷ 30 = 996 pacotes.
+        assertThat(quantidades(laranja.get("familiasAtingidas"))).containsEntry("fralda", 996L);
         // Laranja: 8.000 × 5.861 ÷ 10.680 = 4.390,3 -> 4.391 famílias -> 4.391 cestas.
         assertThat(quantidades(laranja.get("familiasAtingidas"))).containsEntry("cesta_basica", 4391L);
         assertThat(laranja.at("/familiasAtingidas/materiais/1/unidade").asText()).isEqualTo("L"); // água em litros

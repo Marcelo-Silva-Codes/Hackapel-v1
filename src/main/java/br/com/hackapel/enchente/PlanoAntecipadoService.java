@@ -26,8 +26,8 @@ import java.util.stream.Collectors;
  *   abrigo            = compras de Pelotas em 2024 × (casas do nível ÷ 10.680 casas de 2024);
  *                       colchão = 1 por pessoa no abrigo; lanche = 2 por pessoa por dia × dias.
  *   familiasAtingidas = famílias atingidas (8.000 em 2024, proporcionais às casas) × regra da
- *                       Portaria SDS-PE 2976/2025; o que a portaria não cobre usa a mediana das
- *                       compras de prefeituras do RS.
+ *                       Portaria SDS-PE 2976/2025; cobertor e travesseiro = 1 por pessoa fora de
+ *                       casa; fralda = bebês de 0 a 2 anos × 6 por dia × dias, em pacotes.
  *
  * Tudo arredondado para cima: na dúvida, sobra, não falta.
  */
@@ -42,6 +42,7 @@ public class PlanoAntecipadoService {
     static final String REGRA_POR_FAMILIA = "por-familia";
     static final String REGRA_POR_RESIDENCIA = "por-residencia";
     static final String REGRA_POR_PESSOA_FORA = "por-pessoa-fora-de-casa";
+    static final String REGRA_POR_BEBE = "por-bebe";
     static final String REGRA_TAXA_RS = "taxa-rs";
 
     /** A portaria conta "1 para cada fração de até 4 pessoas por família". */
@@ -139,10 +140,10 @@ public class PlanoAntecipadoService {
             }
         }
 
-        // Famílias: regra de cada item (portaria de PE ou mediana das compras do RS).
+        // Famílias: regra de cada item (portaria de PE, necessidade por pessoa/bebê ou mediana do RS).
         List<RespostaAntecipada.Material> lista = new ArrayList<>();
         for (EnchentePropriedades.ItemFamilia item : fam.itens()) {
-            RespostaAntecipada.Material m = materialDaFamilia(item, familias, foraDeCasa, fracoes, entregas);
+            RespostaAntecipada.Material m = materialDaFamilia(item, familias, foraDeCasa, fracoes, entregas, dias);
             if (m != null && m.quantidade() > 0) {
                 lista.add(m);
             }
@@ -161,12 +162,20 @@ public class PlanoAntecipadoService {
      * Itens da portaria têm baseadoEmEventos = 0: a quantidade vem da norma, não de eventos passados.
      */
     private RespostaAntecipada.Material materialDaFamilia(EnchentePropriedades.ItemFamilia item, long familias,
-                                                          long foraDeCasa, long fracoes, long entregas) {
-        long vezes = item.porEntrega() ? entregas : 1;
+                                                          long foraDeCasa, long fracoes, long entregas, int dias) {
+        // Repetições no período: por entrega (a cada 15 dias) e/ou por dia.
+        long vezes = (item.porEntrega() ? entregas : 1) * (item.porDia() ? dias : 1);
         return switch (item.regra()) {
             case REGRA_POR_FAMILIA -> norma(item, quantidade(familias * fracoes * vezes, item.quantidade()));
             case REGRA_POR_RESIDENCIA -> norma(item, quantidade(familias * vezes, item.quantidade()));
             case REGRA_POR_PESSOA_FORA -> norma(item, quantidade(foraDeCasa * vezes, item.quantidade()));
+            case REGRA_POR_BEBE -> {
+                // Fralda pela necessidade: só quem tem bebê precisa. Bebês = pessoas atingidas × fração de
+                // crianças de 0 a 2 anos em Pelotas (Censo 2022, 3,04%). Depois fraldas -> pacotes.
+                long bebes = bebes(familias);
+                long fraldas = quantidade(bebes * vezes, item.quantidade());
+                yield norma(item, Math.ceilDiv(fraldas, config.familias().fraldasPorPacote()));
+            }
             case REGRA_TAXA_RS -> {
                 TaxasEnchente.Taxa t = taxas.get(item.codigo());
                 // Família atingida ~ casa atingida do Atlas (a taxa foi medida por casa danificada/destruída).
@@ -176,6 +185,14 @@ public class PlanoAntecipadoService {
             default -> throw new IllegalStateException("Regra desconhecida no application.yml: " + item.regra()
                     + " (item " + item.codigo() + ")");
         };
+    }
+
+    /** Bebês de 0 a 2 anos entre as pessoas das famílias atingidas (pessoas = famílias × 2,48, para cima). */
+    long bebes(long familias) {
+        EnchentePropriedades.Familias fam = config.familias();
+        long pessoas = quantidade(familias, fam.moradoresPorDomicilio());
+        return BigDecimal.valueOf(pessoas).multiply(BigDecimal.valueOf(fam.bebes0a2Anos()))
+                .divide(BigDecimal.valueOf(fam.populacao()), 0, RoundingMode.CEILING).longValueExact();
     }
 
     private static RespostaAntecipada.Material norma(EnchentePropriedades.ItemFamilia item, long q) {
