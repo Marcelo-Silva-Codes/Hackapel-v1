@@ -1,0 +1,271 @@
+# S.U.P.R.I. – Sistema Unificado de Previsão, Resguardo e Insumos
+
+Defesa Civil de Pelotas · HackaPel 2026 ("Pelotas Resiliente")
+
+Este documento tem duas partes:
+
+- **Parte 1 – Visão geral:** o problema, o que o sistema faz, de onde vêm os números e as limitações. Escrita para a banca e para quem não vai mexer no código.
+- **Parte 2 – Parte técnica:** arquitetura, endpoints, configuração, como rodar e testar. Escrita para a equipe.
+
+---
+
+# Parte 1 – Visão geral
+
+## 1. O problema
+
+Na enchente de maio de 2024, Pelotas teve 10.680 casas na área alagada, 683 pessoas em abrigos no pico e 8.000 famílias no Auxílio Reconstrução. As compras de emergência foram feitas durante o evento, com pressa, sem saber de antemão quanto de cada material seria necessário.
+
+A pergunta que o sistema responde: **quando chega um alerta de enchente, quanto de cada material a Defesa Civil precisa ter, quanto já tem e quanto falta comprar?**
+
+## 2. O que o sistema faz
+
+São três coisas, numa só tela:
+
+1. **Plano de compras por nível de enchente.** O gestor informa o aviso previsto (verde a roxo) e os níveis de água. O sistema mostra, para cada um dos 5 níveis, o que montar nos abrigos e o que entregar às famílias atingidas.
+2. **Cruzamento com o estoque.** Para cada material: o necessário, o saldo em estoque e quanto **falta comprar**. Com um clique, as faltas viram **avisos de compra**.
+3. **Entrada de material por nota fiscal.** O gestor envia a nota (XML, PDF ou foto), o sistema lê os itens, o gestor confere e confirma, e o estoque e os avisos se atualizam sozinhos.
+
+A decisão de compra é sempre do gestor. O sistema sugere, mostra de onde vem cada número e não compra nada sozinho.
+
+## 3. Como o gestor usa
+
+1. Na aba **Plano de Enchente e Compras**, preenche a data prevista, o aviso (ex.: laranja), o nível previsto do Canal São Gonçalo e da Lagoa dos Patos, e a chuva prevista. Clica em **Calcular**.
+2. O sistema destaca o **nível mais provável** e mostra duas tabelas: **Para os abrigos** e **Para as famílias atingidas**, com necessário, saldo e falta.
+3. Pode clicar nos outros níveis para comparar ("e se for pior?"), sem refazer a consulta.
+4. Clica em **Gerar avisos de compra**: cada material com falta vira um aviso na aba de estoque.
+5. Na aba **Estoque, Avisos e Notas Fiscais**, acompanha os avisos, ajusta o estoque e dá entrada nas compras pela nota fiscal.
+
+## 4. Os 5 níveis
+
+Cada nível corresponde a uma área de alagamento do mapa oficial de cotas de Pelotas (Decreto Municipal 7.072/2025). As casas de cada área foram contadas no endereço exato de cada domicílio (CNEFE/IBGE, Censo 2022).
+
+| Nível | Área alagada | Casas | Pessoas em abrigos | Famílias atendidas | Pessoas fora de casa |
+|---|---|---:|---:|---:|---:|
+| Verde | nenhuma | 0 | 0 | 0 | 0 |
+| Amarelo | faixa de 0 a 2 m, fora do dique | 2.480 | 159 | 1.858 | 465 |
+| Laranja | abaixo de 4 m, fora do dique (o dique segura) | 5.861 | 375 | 4.391 | 1.098 |
+| Vermelho | igual à enchente de 2024 | 10.680 | 683 | 8.000 | 2.000 |
+| Roxo | abaixo de 4 m, dentro e fora do dique (o dique falha) | 38.166 | 2.441 | 28.589 | 7.148 |
+
+Pessoas em abrigos, famílias e pessoas fora de casa são os números reais de 2024 (683, 8.000 e 2.000), proporcionais às casas de cada nível e arredondados para cima.
+
+**O nível mais provável** é o do aviso informado. Mas o aviso do INMET mede chuva, e em Pelotas a enchente vem da água que desce pela Lagoa e pelo São Gonçalo. Por isso, se a régua do São Gonçalo informada indicar um nível **mais grave**, o sistema sobe o nível mais provável e avisa na tela. Ele nunca baixa o nível escolhido pelo gestor.
+
+| Régua do São Gonçalo | Nível indicado | Origem do corte |
+|---|---|---|
+| abaixo de 2,10 m | verde | cota de atenção (Prefeitura de Pelotas) |
+| 2,10 m a 2,49 m | amarelo | **provisório** (proposta da equipe) |
+| 2,50 m a 3,03 m | laranja | **provisório** |
+| 3,04 m a 3,49 m | vermelho | pico de 2024 (Prefeitura, 26/05/2024) |
+| 3,50 m ou mais | roxo | **provisório** |
+
+## 5. De onde vem cada quantidade
+
+As quantidades consideram **15 dias de atendimento** (a duração do contrato de lanches de 2024).
+
+### Para os abrigos
+
+| Material | Regra | Vermelho (=2024) |
+|---|---|---:|
+| Colchão | 1 por pessoa no abrigo | 683 |
+| Lanche | 2 por pessoa por dia × 15 dias | 20.490 |
+| Sabão em pó, água sanitária, detergente, pano | compras de Pelotas em 2024, proporcionais às casas | 1.000 cada |
+| Esponja | idem | 2.000 PAC |
+| Gás GLP 13 kg, chuveiro, bota de borracha | idem | 100 cada |
+
+As compras de 2024 vêm do LicitaCon (TCE-RS), conferidas item a item. No vermelho, o lanche dá 20.490, e em 2024 foram contratados 21.000 (1.400 por dia × 15 dias).
+
+### Para as famílias atingidas
+
+| Material | Regra | Fonte | Vermelho |
+|---|---|---|---:|
+| Cesta básica | 1 por família a cada 15 dias | Portaria GAB/SDS 2976/2025 | 8.000 |
+| Kit de higiene | 1 por família a cada 15 dias | idem | 8.000 |
+| Água mineral | 20 L por família a cada 15 dias | idem | 160.000 L |
+| Kit de limpeza | 1 por casa | idem | 8.000 |
+| Lençol | 2 por pessoa fora de casa | idem | 4.000 |
+| Cobertor, travesseiro | 1 por pessoa fora de casa | decisão da equipe | 2.000 cada |
+| Fralda | bebês de 0 a 2 anos × 6 por dia × 15 dias, em pacotes de 30 | Censo 2022 + estimativa | 1.812 PAC |
+
+Detalhes das regras:
+
+- **A portaria** é da Defesa Civil de Pernambuco. Não existe norma federal com quantidades de ajuda humanitária, e esta é uma norma pública brasileira em vigor. Ela conta "1 para cada fração de até 4 pessoas da família"; em Pelotas são **2,48 moradores por domicílio** (IBGE, Censo 2022), ou seja, 1 por família.
+- **A fralda:** 3,04% da população de Pelotas tem de 0 a 2 anos (IBGE, Censo 2022). No vermelho isso dá 604 bebês.
+
+## 6. Estoque, avisos e nota fiscal
+
+- **Avisos de compra** vêm de duas fontes:
+  - **Da previsão:** botão no plano. A quantidade sugerida é a falta, e a faixa vai da falta no nível abaixo até a falta no nível acima.
+  - **De estoque baixo:** quando o saldo chega ao mínimo.
+- **Os avisos se atualizam sozinhos:**
+  - quando entra material, a quantidade é descontada do aviso da previsão, que fecha quando a compra é coberta;
+  - o aviso de estoque baixo fecha quando o saldo passa do mínimo;
+  - cada mudança automática fica anotada no aviso.
+- **A nota fiscal** é lida assim:
+  - **XML da NF-e:** leitura direta, exata e sem IA.
+  - **PDF (DANFE):** o texto é extraído e uma IA organiza os itens.
+  - **Foto:** uma IA que lê imagens.
+- **Depois da leitura:**
+  - cada item é ligado ao material da previsão (ex.: "CESTA BASICA 25KG" vira cesta básica);
+  - a unidade é convertida para a do estoque (ex.: 300 garrafas de 5 L viram 1.500 L);
+  - **o gestor confere e corrige antes de confirmar**, e só a confirmação mexe no estoque.
+
+**Uso de IA:** a IA só **lê** o texto da nota e organiza os itens. Ela não calcula quantidades de compra nem inventa números. Todas as quantidades do plano vêm de regras explícitas e de dados públicos. A IA usada é do Groq (modelos abertos: gpt-oss e Qwen).
+
+## 7. O que é dado real, o que é estimativa e o que é simulado
+
+| Tipo | O quê |
+|---|---|
+| **Dado real** | Casas por área (CNEFE/IBGE × Decreto 7.072/2025); números de 2024 (683 em abrigos, 2.000 fora de casa, 8.000 famílias, compras do LicitaCon); moradores por domicílio e bebês (Censo 2022); cota de atenção e pico de 2024 do São Gonçalo |
+| **Norma** | Quantidades por família (Portaria SDS-PE 2976/2025) |
+| **Estimativa da equipe** | 15 dias de atendimento; entrega a cada 15 dias; 6 fraldas por bebê por dia e 30 por pacote; cobertor e travesseiro por pessoa; cortes de 2,50 m e 3,50 m da régua; correspondência nível → área do mapa |
+| **Simulado (demonstração)** | O **estoque** da demo: a Defesa Civil não tem estoque cadastrado, e ele foi gerado a partir da própria previsão. Está marcado como simulado |
+
+## 8. Limitações
+
+- **Proporção de 2024 em todos os níveis.** Os números seguem a proporção de 2024: por exemplo, 6,4% das casas mandam alguém ao abrigo. No amarelo (Z3 e Laranjal, áreas mais expostas) e no roxo (dique falhando), a proporção real pode ser outra. Não há dado de abrigo por bairro para calibrar.
+- **Lagoa e chuva** são registradas, mas ainda não entram na conta, por falta de cortes oficiais.
+- **Refeições e água para beber no abrigo** não estão na lista. Em 2024 elas vieram de cozinhas e doações.
+- **Leitura da nota.** A leitura de PDF e foto depende da IA e pode errar, e por isso a conferência do gestor é obrigatória.
+- **Validação.** Os cortes provisórios, a duração e a norma usada precisam ser validados com a Defesa Civil de Pelotas.
+
+---
+
+# Parte 2 – Parte técnica
+
+## 9. Arquitetura
+
+```
+ Navegador ── Front S.U.P.R.I. (front/, porta 5173)
+                │                         │
+                │ previsão                │ estoque, avisos, notas
+                ▼                         ▼
+ Back de previsão (raiz, 8080)      Back de estoque (estoque-api/, 8081)
+ Java 21 + Spring Boot 3.5          Java 21 + Spring Boot 4.2
+ lê CSVs de dados/gerados           PostgreSQL (hackapel_db)
+                                    Groq (leitura de nota)
+```
+
+- **Os dois backs não conversam entre si.** O front junta as informações: pede o plano a um e o saldo ao outro, e cruza no navegador.
+- **O cruzamento compara nomes sem acento, espaço e maiúscula.** "Cesta básica", "CESTA BÁSICA" e `cesta_basica` são o mesmo material.
+- **Back de previsão:** código em `src/main/java/br/com/hackapel/enchente/` (`PlanoAntecipadoService`). As regras e os números ficam em `src/main/resources/application.yml`, com a fonte de cada número em comentário.
+- **Back de estoque:** código do colega, em `estoque-api/`. Leitura de nota em `LeitorNotaFiscalService`, avisos em `GestaoEstoqueService`.
+- **Front:** regras puras (testáveis) em `front/src/lib/supri/dominio.ts`, chamadas HTTP em `front/src/lib/supri/api.ts`. Se um back não responder, o front usa dados locais de demonstração e mostra um aviso.
+
+## 10. Endpoints
+
+### Previsão (porta 8080)
+
+`POST /api/previsao/antecipada`
+
+```json
+{ "tipo": "enchente", "data": "2026-12-15", "avisoInmet": "laranja",
+  "nivelSaoGoncaloM": 2.6, "nivelLagoaM": 1.8, "chuvaPrevistaMm": 75 }
+```
+
+- `tipo`, `data` e `avisoInmet` são obrigatórios. `avisoInmet` aceita verde, amarelo, laranja, vermelho ou roxo.
+
+Resposta, com os 5 níveis:
+
+```json
+{ "municipio": "Pelotas", "tipo": "enchente", "data": "2026-12-15", "avisoInmet": "laranja",
+  "nivelSaoGoncaloM": 2.6, "nivelLagoaM": 1.8, "chuvaPrevistaMm": 75.0,
+  "nivelMaisProvavel": 3,
+  "niveis": [
+    { "nivel": 3, "cor": "laranja", "nome": "Alerta alto", "cenario": "Abaixo de 4 m, fora do dique (dique segura)",
+      "casas": 5861, "pessoasEmAbrigos": 375,
+      "abrigo": { "baseadoEmEventos": 1, "materiais": [
+        { "categoria": "dormitorio", "material": "colchao", "quantidade": 375, "unidade": "UN", "baseadoEmEventos": 1 } ] },
+      "familiasAtingidas": { "baseadoEmEventos": 0, "materiais": [
+        { "categoria": "alimentacao", "material": "cesta_basica", "quantidade": 4391, "unidade": "UN", "baseadoEmEventos": 0 } ] } }
+  ] }
+```
+
+- **`nivelMaisProvavel`:** 1 = verde … 5 = roxo.
+- **`baseadoEmEventos`:** 0 quando a quantidade vem de norma ou de necessidade.
+- **Outros endpoints**, do plano por cenário do mapa: `GET /api/enchente/cenarios`, `GET /api/enchente/cenarios/{id}` e `GET /api/enchente/camadas` (GeoJSON).
+- **Modelos em segundo plano**, que não aparecem no front: `POST /api/previsao` (regressão linear "durante o evento") e o modelo "antes do evento" (XGBoost) com dados do Brasil todo.
+
+### Estoque (porta 8081)
+
+| Método e caminho | O que faz |
+|---|---|
+| `GET /api/materiais` | lista o estoque, em ordem de cadastro |
+| `POST /api/materiais` | cadastra; se o nome já existe, atualiza |
+| `PUT /api/materiais/{id}`, `DELETE /api/materiais/{id}` | edita ou remove |
+| `PATCH /api/materiais/{id}/movimentar` `{ "deltaQuantidade": -15 }` | entrada (+) ou saída (−) |
+| `GET /api/avisos?apenasAbertos=true` | avisos de compra |
+| `PATCH /api/avisos/{id}/resolver` | marca como resolvido ("compra feita") |
+| `POST /api/avisos/ia-local` `{ material, quantidadeSugerida, faixaMinima, faixaMaxima, mensagem }` | aviso vindo da previsão (botão "Gerar avisos de compra") |
+| `POST /api/notas-fiscais/extrair` (multipart, campo `arquivo`) | prévia dos itens da nota; não grava |
+| `POST /api/notas-fiscais/confirmar` `{ "itensConfirmados": [...] }` | soma os itens ao estoque e atualiza os avisos |
+| `GET/POST /api/eventos`, `PATCH /api/eventos/{id}/encerrar` | registro de eventos climáticos |
+| `GET /api/health` | saúde do serviço |
+
+## 11. Configuração
+
+- **Chave do Groq:** fica no `.env` da raiz (`LLM_API_KEY`, `LLM_MODEL`, `LLM_FALLBACK_MODEL`; modelo `.env.example`). O `.env` **nunca** vai para o git. O back de estoque lê o mesmo `.env`, e `LLM_VISION_MODEL` muda o modelo de imagem (padrão: `qwen/qwen3.8-27b`).
+- **Banco do estoque:**
+  - URL padrão: `jdbc:postgresql://localhost:5432/hackapel_db`, usuário `postgres`.
+  - Para mudar: `ESTOQUE_DB_URL`, `ESTOQUE_DB_USER` e `ESTOQUE_DB_PASSWORD`. As tabelas são criadas sozinhas.
+  - Neste computador o PostgreSQL aceita conexões locais sem senha.
+- **CORS:** o back de previsão libera só o front (`cors.origens` no `application.yml`), e o back de estoque libera qualquer origem.
+- **Endereços no front:** `VITE_API_URL` (padrão `http://localhost:8080/api`) e `VITE_ESTOQUE_URL` (padrão `http://localhost:8081/api`).
+
+## 12. Como rodar
+
+Cada um num PowerShell, na pasta do projeto:
+
+```powershell
+# 1. Previsão (porta 8080)
+.\mvnw.cmd spring-boot:run
+
+# 2. Estoque (porta 8081). Precisa do PostgreSQL rodando, com o banco hackapel_db criado.
+cd estoque-api; .\mvnw.cmd spring-boot:run
+
+# 3. Front (porta 5173). Na primeira vez: npm install
+cd front; npm run dev
+```
+
+Abrir http://localhost:5173.
+
+Para a demonstração, o estoque simulado é carregado com os dois backs no ar:
+
+```powershell
+python scripts/popular_estoque_demo.py
+```
+
+Teste rápido da previsão, sem o front:
+
+```powershell
+$b = @{tipo="enchente"; data="2026-12-15"; avisoInmet="laranja"; nivelSaoGoncaloM=3.1} | ConvertTo-Json
+$r = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/previsao/antecipada -ContentType "application/json" -Body $b
+$r.nivelMaisProvavel                                # 4: a régua (3,10 m) subiu do laranja para o vermelho
+$r.niveis[3].familiasAtingidas.materiais | Format-Table material, quantidade, unidade
+```
+
+## 13. Testes
+
+| Parte | Comando | Testes |
+|---|---|---:|
+| Previsão | `.\mvnw.cmd test` (com o servidor da 8080 desligado) | 98 |
+| Estoque | `cd estoque-api; .\mvnw.cmd test` (com o PostgreSQL no ar e o servidor da 8081 desligado) | 13 |
+| Front | `cd front; npx vitest run` | 14 |
+| Scripts Python (geometria do mapa) | `python -m unittest discover -s scripts -p "test_*.py"` | 5 |
+
+## 14. Dados e scripts
+
+- **Dados brutos** (fora do git) ficam em `dados/`.
+- **Dados gerados** ficam em `dados/gerados/` e saem dos scripts em `scripts/` (Python, só biblioteca padrão).
+- **Os scripts mais importantes para este fluxo:**
+  - `scripts/gerar_enchente.py`: casas por área do mapa de cotas. Confere os números da apresentação oficial e para se algum não bater.
+  - `scripts/calcular_taxas_enchente.py`: medianas das compras de prefeituras do RS em enchentes. Hoje servem só de conferência; nenhum item usa.
+  - `scripts/popular_estoque_demo.py`: o estoque simulado.
+- **A lista completa** está no `CLAUDE.md`. Pendências e limitações em detalhe ficam em `docs/pendencias.md`.
+
+## 15. Próximos passos
+
+- Validar com a Defesa Civil de Pelotas os cortes provisórios da régua, a duração de 15 dias e a norma de quantidades.
+- Trocar o estoque simulado pelo estoque real, quando houver.
+- Usar o nível da Lagoa dos Patos e a chuva quando houver cortes oficiais.
+- Avaliar a inclusão de refeições e água potável no abrigo.
