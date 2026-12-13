@@ -18,6 +18,18 @@ Tudo o que ainda é estimativa, mock ou dado faltante fica registrado aqui.
 - **Não vieram:** CPDC (Portal da Transparência), empenhos de Pelotas (XML) e empenhos de Porto Alegre (CSV). Quando chegarem, vão para `dados/outros/`.
 - **INMET em UTC:** o dia de `inmet_diario.csv` é o dia UTC do arquivo (3 h à frente de Brasília). Para ligar a chuva a um evento, considerar o dia anterior e o seguinte.
 
+## Plano de enchente (Pelotas)
+
+- **Escala proporcional:** pessoas e materiais dos cenários ≠ 2024 supõem que as necessidades crescem na proporção das casas atingidas. É uma estimativa, marcada assim na resposta.
+- **Lanche:** a licitação 4123 (28/05/2024) tem **2 itens** de 21.000 unidades (1.400 por dia, 15 dias): pão com maionese e patê, e pão com margarina e mortadela. A configuração usa 1.400/dia, como informado pela equipe. Se os dois itens foram servidos juntos, o real é 2.800/dia. Confirmar com a Prefeitura.
+- **Unidades corrigidas pelo LicitaCon:** esponja = 2.000 **PAC** (pacotes); água sanitária = 1.000 **GAL** (2 L).
+- **Compras de 2024 que não entraram na lista de materiais:** desinfetante (1.000 GAL); 2.996 kits de limpeza (31/07); talheres descartáveis (10.000 garfos, 10.000 facas, 6.000 pacotes de colheres); banheiros químicos (4 + 2 + 2); luvas de procedimento (1.200 CX); lâmpadas (100); tenda por 30 dias. Decidir com a equipe se entram.
+- **Fora das cotas:** 1.480 das 10.680 casas alagadas em 2024 ficam fora das áreas baixas do decreto (aparecem como `semCota` em igual_2024).
+- **Fora das microrregiões:** 11.667 domicílios (zona rural, Colônia Z3, parte do Laranjal) não caem em nenhuma das 107 microrregiões urbanas; aparecem como "Fora das microrregiões urbanas" e não servem de referência para os abrigos.
+- **"VAZIO URBANO":** 13 microrregiões têm esse nome. Para não serem somadas como uma só, ganham o código e a macrorregião no nome (ex.: "VAZIO URBANO (FR.3.1, FRAGATA)").
+- **Escolas estaduais abaixo de 4 m:** 10 (sem número oficial para conferir).
+- **Abrigos:** a escolha considera só a localização (fora da área abaixo de 4 m e perto das microrregiões mais atingidas). Faltam capacidade, cozinha, banheiros e acessibilidade de cada escola.
+
 ## Mocks
 
 Nenhum até agora.

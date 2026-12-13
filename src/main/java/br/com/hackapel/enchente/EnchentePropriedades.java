@@ -1,0 +1,42 @@
+package br.com.hackapel.enchente;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.util.List;
+
+/**
+ * Configuração do plano de enchente (prefixo "enchente." no application.properties).
+ * Os valores de 2024 ficam no arquivo, com a fonte em comentário, para a Defesa Civil poder
+ * conferir e corrigir sem mexer no código.
+ *
+ * @param arquivoCenarios      dados/gerados/enchente_cenarios.csv
+ * @param arquivoMicrorregioes dados/gerados/enchente_microrregioes.csv
+ * @param arquivoEquipamentos  dados/gerados/enchente_equipamentos.csv
+ * @param arquivoCamadas       dados/gerados/enchente_camadas.geojson
+ * @param abrigos              quantos abrigos sugerir e de quantas microrregiões medir a distância
+ * @param referencia           números reais da enchente de 2024 (casas e pessoas)
+ * @param materiais            compras emergenciais de 2024 (LicitaCon)
+ * @param fontes               de onde vem cada dado, mostrado na resposta
+ */
+@ConfigurationProperties(prefix = "enchente")
+public record EnchentePropriedades(
+        String arquivoCenarios,
+        String arquivoMicrorregioes,
+        String arquivoEquipamentos,
+        String arquivoCamadas,
+        Abrigos abrigos,
+        Referencia referencia,
+        List<MaterialReferencia> materiais,
+        List<String> fontes) {
+
+    public record Abrigos(int quantidade, int microrregioesReferencia) {
+    }
+
+    /** Enchente de 2024 em Pelotas. */
+    public record Referencia(int casas, int pessoasEmAbrigos, int pessoasForaDeCasa, int familiasAtingidas) {
+    }
+
+    /** Quantidade comprada em 2024 de um material. */
+    public record MaterialReferencia(String categoria, String material, long quantidade, String unidade) {
+    }
+}

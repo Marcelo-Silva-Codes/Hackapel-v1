@@ -40,6 +40,15 @@ Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rod
 | `curl -o dados/gerados/municipios_coordenadas.csv https://raw.githubusercontent.com/kelvins/municipios-brasileiros/main/csv/municipios.csv` | coordenadas dos municípios |
 | `scripts/gerar_eventos_clima.py` | `eventos_com_clima.csv` (4.706 eventos com estação a até 50 km e chuva/rajada de 3 dias) |
 
+## Plano de resposta a enchente em Pelotas (funcionalidade principal)
+
+- `python scripts/gerar_enchente.py`: cruza os 165.896 domicílios com as áreas baixas (Decreto 7.072/2025, KML em `dados/pelotas/`) e as 107 microrregiões; localiza UBS, escolas e hospitais. **Confere os números da apresentação oficial e para se algum não bater.** Gera `dados/gerados/enchente_*.csv` e `enchente_camadas.geojson`.
+- Geometria (ponto em polígono com buracos, haversine) em `scripts/geometria.py`; testes: `python -m unittest discover -s scripts -p "test_*.py"`.
+- Cenários: `cota_0_2_fora_dique`, `abaixo_4_fora_dique`, `cota_0_2`, `igual_2024` (dados reais) e `abaixo_4`. Pessoas e materiais = 2024 × (casas ÷ 10.680), arredondado para cima.
+- Calibração de 2024 (pessoas e compras do LicitaCon) em `src/main/resources/application.yml` (YAML porque tem acento; `.properties` é lido como ISO-8859-1).
+- API: `GET /api/enchente/cenarios`, `GET /api/enchente/cenarios/{id}`, `GET /api/enchente/camadas` (GeoJSON).
+- A previsão "antes do evento" para outros tipos (parte 4 do plano anterior) está **pausada**.
+
 ## Modelos
 
 - **Durante o evento** (`previsao/`): regressão linear em log com desalojados e desabrigados (`POST /api/previsao`).

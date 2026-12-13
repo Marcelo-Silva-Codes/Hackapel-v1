@@ -1,5 +1,6 @@
 package br.com.hackapel.web;
 
+import br.com.hackapel.enchente.CenarioNaoEncontradoException;
 import br.com.hackapel.previsao.PedidoInvalidoException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -36,6 +37,13 @@ public class TratadorErros {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, Object> pedidoInvalido(PedidoInvalidoException e) {
         return Map.of("erro", e.getMessage(), "campo", e.campo(), "valoresAceitos", e.valoresAceitos());
+    }
+
+    /** Cenário de enchente que não existe. */
+    @ExceptionHandler(CenarioNaoEncontradoException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Map<String, Object> cenarioNaoEncontrado(CenarioNaoEncontradoException e) {
+        return Map.of("erro", e.getMessage(), "cenariosValidos", e.idsValidos());
     }
 
     /** JSON malformado ou com tipo errado (ex.: texto no lugar de número). */

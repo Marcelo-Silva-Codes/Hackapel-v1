@@ -1,0 +1,6 @@
+cenario,nome,casas,dentro_dique,fora_dique,sem_cota
+cota_0_2_fora_dique,"Faixa de 0 a 2 m, fora do dique",2480,0,2480,0
+abaixo_4_fora_dique,"Abaixo de 4 m, fora do dique (dique segura)",5861,0,5861,0
+cota_0_2,"Faixa de 0 a 2 m, dentro e fora do dique",7410,4930,2480,0
+igual_2024,Igual à enchente de 2024,10680,4158,5042,1480
+abaixo_4,"Abaixo de 4 m, dentro e fora do dique (dique falha)",38166,32305,5861,0
