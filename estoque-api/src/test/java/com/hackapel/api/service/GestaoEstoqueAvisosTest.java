@@ -101,4 +101,18 @@ class GestaoEstoqueAvisosTest {
         servico.darEntradaPorNota("CESTA_BASICA", "UN", 10, 0);
         assertThat(cesta.getUnidade()).isEqualTo("L");
     }
+
+    @Test
+    void compraFeitaSomaAQuantidadeSugeridaAoEstoque() {
+        AvisoCompra a = avisoDaPrevisao(300);
+        java.util.Optional<AvisoCompra> achado = java.util.Optional.of(a);
+        when(avisos.findById(5L)).thenReturn(achado);
+        servico.resolverAviso(5L);
+        assertThat(cesta.getQuantidadeAtual()).isEqualTo(400); // 100 + 300
+        assertThat(a.getResolvido()).isTrue();
+        assertThat(a.getMensagem()).contains("Compra feita: 300");
+        // Clique duplo não soma de novo.
+        servico.resolverAviso(5L);
+        assertThat(cesta.getQuantidadeAtual()).isEqualTo(400);
+    }
 }

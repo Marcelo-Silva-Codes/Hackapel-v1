@@ -188,12 +188,42 @@ public class GestaoEstoqueService {
                 : avisoRepo.findAllByOrderByCriadoEmDesc();
     }
 
+    /**
+     * "Compra feita": a quantidade sugerida entra no estoque do material e o aviso é resolvido.
+     * Antes, o botão só marcava o aviso como resolvido e o saldo não mudava.
+     * Aviso já resolvido não soma de novo (clique duplo não duplica a compra). Se o material ainda não
+     * existe no estoque, ele é criado com a quantidade comprada (unidade UN, mínimo 0).
+     */
     @Transactional
     public AvisoCompra resolverAviso(Long id) {
         AvisoCompra aviso = avisoRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Aviso nao encontrado"));
+        if (Boolean.TRUE.equals(aviso.getResolvido())) {
+            return aviso;
+        }
+        int comprada = valor(aviso.getQuantidadeSugerida());
+
+        // O aviso é fechado ANTES de somar ao estoque: assim a entrada não o desconta de novo.
         aviso.setResolvido(true);
-        return avisoRepo.save(aviso);
+        aviso.setMensagem(anotar(aviso.getMensagem(), comprada > 0
+                ? "Compra feita: " + comprada + " somados ao estoque."
+                : "Compra feita."));
+        avisoRepo.save(aviso);
+
+        if (comprada > 0) {
+            MaterialEstoque m = buscarPorNomeEquivalente(aviso.getMaterialNome()).orElseGet(() -> {
+                MaterialEstoque novo = new MaterialEstoque();
+                novo.setNome(aviso.getMaterialNome().trim().toUpperCase());
+                novo.setUnidade("UN");
+                novo.setQuantidadeAtual(0);
+                novo.setEstoqueMinimo(0);
+                return novo;
+            });
+            m.setQuantidadeAtual(m.getQuantidadeAtual() + comprada);
+            // Atualiza os outros avisos do material (estoque baixo fecha se o saldo passou do mínimo).
+            atualizarAvisos(materialRepo.save(m), comprada);
+        }
+        return aviso;
     }
 
     public MaterialEstoque buscarMaterialPorId(Long id) {

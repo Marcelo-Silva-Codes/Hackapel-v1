@@ -305,7 +305,31 @@ export function resolverAviso(id: string): Promise<void> {
       await chamarEstoque(`/avisos/${encodeURIComponent(id)}/resolver`, { method: "PATCH" });
     },
     () => {
-      avisosResolvidos.add(id);
+      // "Compra feita" também soma a quantidade sugerida ao estoque (como o servidor faz).
+      const aviso = avisosLocais().find((a) => a.id === id);
+      if (aviso && !avisosResolvidos.has(id)) {
+        avisosResolvidos.add(id);
+        const chave = normalizarNome(aviso.materialNome);
+        const existente = materiaisLocais.find((m) => normalizarNome(m.nome) === chave);
+        if (existente) {
+          materiaisLocais = materiaisLocais.map((m) =>
+            m.id === existente.id
+              ? { ...m, quantidadeAtual: m.quantidadeAtual + aviso.quantidadeSugerida }
+              : m,
+          );
+        } else {
+          materiaisLocais = [
+            ...materiaisLocais,
+            {
+              id: String(proximoId++),
+              nome: chave,
+              unidade: "UN",
+              quantidadeAtual: aviso.quantidadeSugerida,
+              estoqueMinimo: 0,
+            },
+          ];
+        }
+      }
     },
   );
 }
