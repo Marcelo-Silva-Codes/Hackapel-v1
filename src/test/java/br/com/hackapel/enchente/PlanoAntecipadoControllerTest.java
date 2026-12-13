@@ -61,6 +61,28 @@ class PlanoAntecipadoControllerTest {
     }
 
     @Test
+    void devolveOsNiveisDeAguaEAChuvaInformados() throws Exception {
+        String corpo = mvc.perform(post("/api/previsao/antecipada").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"laranja\","
+                                + "\"nivelSaoGoncaloM\":2.1,\"nivelLagoaM\":1.8,\"chuvaPrevistaMm\":75}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode r = json.readTree(corpo);
+        assertThat(r.get("nivelSaoGoncaloM").asDouble()).isEqualTo(2.1);
+        assertThat(r.get("nivelLagoaM").asDouble()).isEqualTo(1.8);
+        assertThat(r.get("chuvaPrevistaMm").asDouble()).isEqualTo(75.0);
+        assertThat(r.get("nivelMaisProvavel").asInt()).isEqualTo(3); // ainda é o aviso que define o nível
+    }
+
+    @Test
+    void chuvaNegativaDa400() throws Exception {
+        mvc.perform(post("/api/previsao/antecipada").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"enchente\",\"data\":\"2026-12-15\",\"avisoInmet\":\"laranja\",\"chuvaPrevistaMm\":-5}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.chuvaPrevistaMm").exists());
+    }
+
+    @Test
     void nivelMaisProvavelEOAvisoInformado() throws Exception {
         assertThat(pedir("amarelo").get("nivelMaisProvavel").asInt()).isEqualTo(2);
         assertThat(pedir("ROXO").get("nivelMaisProvavel").asInt()).isEqualTo(5); // aceita maiúsculas
@@ -79,10 +101,24 @@ class PlanoAntecipadoControllerTest {
         JsonNode vermelho = pedir("vermelho").get("niveis").get(3);
         assertThat(vermelho.get("pessoasEmAbrigos").asLong()).isEqualTo(683);
         Map<String, Long> abrigo = quantidades(vermelho.get("abrigo"));
-        assertThat(abrigo).containsEntry("colchao", 170L).containsEntry("lanche", 1400L)
-                .containsEntry("gas_glp_13kg", 100L).containsEntry("esponja", 2000L);
+        // Itens proporcionais à compra: iguais aos de 2024.
+        assertThat(abrigo).containsEntry("gas_glp_13kg", 100L).containsEntry("esponja", 2000L)
+                .containsEntry("sabao_em_po", 1000L);
+        // Colchão e lanche por pessoa (necessidade): 683 pessoas -> 683 colchões e 1.366 lanches/dia.
+        assertThat(abrigo).containsEntry("colchao", 683L).containsEntry("lanche", 1366L);
         // Lona saiu da lista de enchente (decisão da equipe).
         assertThat(abrigo).doesNotContainKey("lona");
+    }
+
+    @Test
+    void colchaoELancheAcompanhamAsPessoasNoAbrigo() throws Exception {
+        JsonNode niveis = pedir("laranja").get("niveis");
+        for (int i = 1; i < 5; i++) {
+            long pessoas = niveis.get(i).get("pessoasEmAbrigos").asLong();
+            Map<String, Long> abrigo = quantidades(niveis.get(i).get("abrigo"));
+            assertThat(abrigo.get("colchao")).isEqualTo(pessoas);       // 1 colchão por pessoa
+            assertThat(abrigo.get("lanche")).isEqualTo(2 * pessoas);    // 2 lanches por pessoa por dia
+        }
     }
 
     @Test

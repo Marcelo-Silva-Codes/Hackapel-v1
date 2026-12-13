@@ -20,8 +20,8 @@ import java.util.stream.Collectors;
  * "nivelMaisProvavel". Cada nível corresponde a um cenário do mapa de cotas, que dá o número EXATO
  * de casas na área alagada. Com as casas, duas listas:
  *
- *   abrigo            = compras de Pelotas em 2024 × (casas do nível ÷ 10.680 casas de 2024).
- *                       No vermelho (igual a 2024) sai exatamente o que foi comprado.
+ *   abrigo            = compras de Pelotas em 2024 × (casas do nível ÷ 10.680 casas de 2024);
+ *                       colchão e lanche = pessoas no abrigo × necessidade por pessoa (1 e 2/dia).
  *   familiasAtingidas = casas do nível × taxa por casa (mediana das prefeituras do RS em enchentes).
  *
  * Tudo arredondado para cima: na dúvida, sobra, não falta.
@@ -61,8 +61,9 @@ public class PlanoAntecipadoService {
                         + pedido.avisoInmet() + "'.", config.niveis().stream().map(EnchentePropriedades.Nivel::cor).toList()));
 
         List<RespostaAntecipada.Nivel> niveis = config.niveis().stream().map(this::montarNivel).toList();
-        return new RespostaAntecipada(MUNICIPIO, TIPO, pedido.data(), aviso, escolhido.nivel(), niveis,
-                config.fontesAntecipada());
+        // Os níveis de água e a chuva são registrados e devolvidos; por enquanto quem define o nível é o aviso.
+        return new RespostaAntecipada(MUNICIPIO, TIPO, pedido.data(), aviso, pedido.nivelSaoGoncaloM(),
+                pedido.nivelLagoaM(), pedido.chuvaPrevistaMm(), escolhido.nivel(), niveis, config.fontesAntecipada());
     }
 
     RespostaAntecipada.Nivel montarNivel(EnchentePropriedades.Nivel n) {
@@ -73,13 +74,19 @@ public class PlanoAntecipadoService {
         int casas = cenario == null ? 0 : cenario.casas();
         int casasReferencia = config.referencia().casas();
 
+        long pessoas = ServicoEnchente.escalar(config.referencia().pessoasEmAbrigos(), casas, casasReferencia);
+
         // Abrigo: compras de Pelotas em 2024, proporcionais às casas (mesma conta do plano de cenários).
+        // Exceção: itens com "porPessoa" (colchão, lanche) usam a NECESSIDADE = pessoas × porPessoa,
+        // porque em 2024 a compra cobriu só parte (o resto veio de doações e do Estado).
         List<RespostaAntecipada.Material> abrigo = new ArrayList<>();
         for (EnchentePropriedades.MaterialReferencia m : config.materiais()) {
             if (m.codigo() == null || m.codigo().isBlank()) {
                 continue; // sem código = fora da lista antecipada (ex.: lona)
             }
-            long q = ServicoEnchente.escalar(m.quantidade(), casas, casasReferencia);
+            long q = m.porPessoa() != null
+                    ? pessoas * m.porPessoa()
+                    : ServicoEnchente.escalar(m.quantidade(), casas, casasReferencia);
             if (q > 0) {
                 abrigo.add(new RespostaAntecipada.Material(m.categoriaCodigo(), m.codigo(), q, m.unidade(), 1));
             }
@@ -95,7 +102,7 @@ public class PlanoAntecipadoService {
         }
 
         return new RespostaAntecipada.Nivel(n.nivel(), n.cor(), n.nome(), cenario == null ? null : cenario.nome(), casas,
-                ServicoEnchente.escalar(config.referencia().pessoasEmAbrigos(), casas, casasReferencia),
+                pessoas,
                 new RespostaAntecipada.Lista(DESCRICAO_ABRIGO, abrigo.isEmpty() ? 0 : 1, abrigo),
                 new RespostaAntecipada.Lista(DESCRICAO_FAMILIAS,
                         familias.stream().mapToInt(RespostaAntecipada.Material::baseadoEmEventos).max().orElse(0),

@@ -47,7 +47,7 @@ Gerados em `dados/gerados/` pelos scripts (só biblioteca padrão do Python, rod
 - `POST /api/previsao/antecipada` com `{"tipo":"enchente","data":"AAAA-MM-DD","avisoInmet":"laranja"}`. Só enchente em Pelotas.
 - Devolve os 5 níveis (verde, amarelo, laranja, vermelho, roxo); `nivelMaisProvavel` = o aviso informado. Cada nível = um cenário do mapa (`enchente.niveis` no `application.yml`), com casas exatas.
 - Cada nível tem duas listas:
-  - `abrigo`: compras de Pelotas 2024 × (casas ÷ 10.680). Só materiais com `codigo` no `application.yml` (a lona ficou de fora).
+  - `abrigo`: compras de Pelotas 2024 × (casas ÷ 10.680). Só materiais com `codigo` no `application.yml` (a lona ficou de fora). Colchão e lanche usam `por-pessoa` (necessidade: 1 colchão e 2 lanches/dia por pessoa no abrigo).
   - `familiasAtingidas`: casas × taxa por casa de `dados/gerados/taxas_enchente.csv`, gerado por `scripts/calcular_taxas_enchente.py` (mediana das compras de prefeituras do RS em enchentes; só materiais com ≥ 5 eventos).
 - Código em `enchente/PlanoAntecipadoService.java`.
 

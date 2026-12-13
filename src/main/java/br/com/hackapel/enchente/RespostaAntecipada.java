@@ -6,6 +6,9 @@ import java.util.List;
 /**
  * Resposta do POST /api/previsao/antecipada: a lista de compras de cada nível de severidade.
  *
+ * @param nivelSaoGoncaloM  nível do Canal São Gonçalo informado pelo gestor (m), devolvido como veio
+ * @param nivelLagoaM       nível da Lagoa dos Patos informado (m), devolvido como veio
+ * @param chuvaPrevistaMm   chuva prevista informada (mm), devolvida como veio
  * @param nivelMaisProvavel o nível informado pelo gestor (a lista principal); os outros níveis vêm
  *                          junto para o caso de o previsto não se confirmar
  */
@@ -14,6 +17,9 @@ public record RespostaAntecipada(
         String tipo,
         LocalDate data,
         String avisoInmet,
+        Double nivelSaoGoncaloM,
+        Double nivelLagoaM,
+        Double chuvaPrevistaMm,
         int nivelMaisProvavel,
         List<Nivel> niveis,
         List<String> fontes) {

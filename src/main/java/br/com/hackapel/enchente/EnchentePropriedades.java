@@ -42,9 +42,11 @@ public record EnchentePropriedades(
     /**
      * Quantidade comprada em 2024 de um material.
      * codigo/categoriaCodigo: nomes usados na lista antecipada; material sem código fica fora dela.
+     * porPessoa: se preenchido, a lista antecipada usa NECESSIDADE = pessoas no abrigo × porPessoa
+     *            (ex.: 1 colchão por pessoa), e não a proporção da compra de 2024.
      */
     public record MaterialReferencia(String categoria, String material, long quantidade, String unidade,
-                                     String codigo, String categoriaCodigo) {
+                                     String codigo, String categoriaCodigo, Integer porPessoa) {
     }
 
     /** Nível de aviso (1 verde a 5 roxo) e o cenário do mapa que ele representa ("" = sem casas). */

@@ -29,12 +29,15 @@ enchente:
   # fundamentação emergencial (A75VIII ou MP 1.221/2024), abertura entre 25/04 e 30/09/2024.
   # Conferido item a item; o número da licitação está no comentário de cada material.
   # codigo / categoria-codigo: nomes usados no POST /api/previsao/antecipada. Material sem código fica fora dela.
+  # por-pessoa: na lista antecipada, a quantidade é NECESSIDADE (pessoas no abrigo × por-pessoa), e não
+  # a compra de 2024. Colchão: 1 por pessoa (em 2024 a Prefeitura comprou só 170 para 683 pessoas; o resto
+  # veio de doações e do Estado). Lanche: 2 por pessoa por dia (1.400/dia para 683 pessoas em 2024).
   materiais:
     # Colchões: 55 (lic. 3714) + 100 (lic. 3794) + 15 (lic. 3737) = 170.
-    - { categoria: Abrigo, material: Colchão, quantidade: 170, unidade: UN, codigo: colchao, categoria-codigo: dormitorio }
+    - { categoria: Abrigo, material: Colchão, quantidade: 170, unidade: UN, codigo: colchao, categoria-codigo: dormitorio, por-pessoa: 1 }
     # Lanches: 1.400 por dia durante 15 dias (lic. 4123). ATENÇÃO: a licitação tem 2 itens de 1.400/dia
     # (pão com maionese e patê; pão com margarina e mortadela) - ver docs/pendencias.md.
-    - { categoria: Alimentação, material: Lanche, quantidade: 1400, unidade: UN por dia, codigo: lanche, categoria-codigo: alimentacao }
+    - { categoria: Alimentação, material: Lanche, quantidade: 1400, unidade: UN por dia, codigo: lanche, categoria-codigo: alimentacao, por-pessoa: 2 }
     # Kit de limpeza (lic. 4484, 11/06/2024).
     - { categoria: Limpeza, material: Sabão em pó 800 g, quantidade: 1000, unidade: UN, codigo: sabao_em_po, categoria-codigo: limpeza }
     - { categoria: Limpeza, material: Água sanitária 2 L, quantidade: 1000, unidade: GAL, codigo: agua_sanitaria_2l, categoria-codigo: limpeza }
