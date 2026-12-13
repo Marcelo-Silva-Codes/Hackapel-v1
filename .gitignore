@@ -27,3 +27,8 @@ contexto-hackapel.md
 .classpath
 .project
 .settings/
+
+# Pacotes de código recebidos (o conteúdo já está em front/ e estoque-api/)
+Hackapel-main.zip
+flood-ready-supply-beacon-main.zip
+gemini-code-*.md
